@@ -285,7 +285,7 @@ export function decodeActivityCursor(raw: string | null | undefined): Result<Act
       isValidDay(v[0]) &&
       typeof v[1] === "string" &&
       typeof v[2] === "string" &&
-      /^[0-9a-f-]{36}$/i.test(v[2])
+      UUID_RE.test(v[2])
     ) {
       return { ok: true, value: { dueDate: v[0], name: v[1], id: v[2] } };
     }

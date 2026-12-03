@@ -217,6 +217,20 @@ export async function ConversationDetails({
                 </dl>
               </section>
 
+              {canEdit && (
+                <section aria-labelledby="activities-heading">
+                  <h2 id="activities-heading" className="text-sm font-semibold">
+                    Activities
+                  </h2>
+                  <Link
+                    href={`/physician/plans/${plan.id}/activities/new`}
+                    className="mt-2 inline-flex min-h-[44px] items-center rounded-lg bg-brand-600 px-5 py-2 text-base font-semibold text-white transition duration-fast hover:bg-brand-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2"
+                  >
+                    Assign activity
+                  </Link>
+                </section>
+              )}
+
               <section aria-labelledby="progress-heading">
                 <h2 id="progress-heading" className="text-sm font-semibold">
                   Progress

@@ -53,7 +53,8 @@ The patient is derived from the POC. Not stored on the activity.
 ## Status
 - [x] Part 1 — schema, validation, tests (`db/schema.ts`, `lib/activities-shared.ts`, `tests/activities-shared.test.ts`). **Run `npm run db:push`** to create `exercise` and `activity`.
 - [x] Part 2 — exercise library: `/api/exercises` (+ `[id]`), `/physician/exercises` page (search + category filter, add/edit/delete), an opt-in **Add starter set** button (`POST /api/exercises/starter`, adds only missing ones; shown whenever some starters are missing) instead of auto-seeding at onboarding; `npm run db:seed` still adds them for the test physician. Tests: `tests/starter-exercises.test.ts`, filter tests in `tests/activities-shared.test.ts`. No route/UI tests (no harness).
-- [ ] Parts 3–7 not started.
+- [x] Part 3 — assign flow: **Assign activity** button on the plan's Info tab (physician, non-archived) -> `/physician/plans/[id]/activities/new` (`AssignForm`) -> `POST /api/plans/[id]/activities` (single INSERT, all or nothing). Includes a "repeat every N days, K times" date shortcut (`generateDates`, just generates the dates; no recurrence is stored). Server only rejects dates past *everywhere* (`earliestLocalDay`, UTC-12) since the patient's timezone is unknown; the form blocks the physician's own past days. No double-submit guard beyond the disabled button. No route/UI tests (no harness).
+- [ ] Parts 4–7 not started.
 
 ## Parts (each is its own review)
 

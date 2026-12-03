@@ -9,6 +9,8 @@ import {
   NAME_MAX_LENGTH,
   activityTimelineState,
   canPatientCompleteActivity,
+  earliestLocalDay,
+  generateDates,
   filterExercises,
   canPhysicianEditActivity,
   localDay,
@@ -317,4 +319,36 @@ test("filter: category and query combine, and the input is not mutated", () => {
   assert.deepEqual(filterExercises(LIB, { category: "Neck", query: "heel" }), []);
   assert.deepEqual(filterExercises(LIB, { category: "Knee & thigh", query: "heel" }).map((e) => e.id), ["1"]);
   assert.deepEqual(LIB, copy);
+});
+
+// ── Date series (assign form shortcut) ──────────────────────────────
+
+test("generateDates: every N days, count times, starting on the start day", () => {
+  assert.deepEqual(generateDates("2026-12-04", 2, 4), [
+    "2026-12-04", "2026-12-06", "2026-12-08", "2026-12-10",
+  ]);
+  assert.deepEqual(generateDates("2026-12-04", 1, 1), ["2026-12-04"]);
+});
+
+test("generateDates: crosses month/year boundaries and leap days", () => {
+  assert.deepEqual(generateDates("2026-12-30", 2, 3), ["2026-12-30", "2027-01-01", "2027-01-03"]);
+  assert.deepEqual(generateDates("2028-02-28", 1, 3), ["2028-02-28", "2028-02-29", "2028-03-01"]);
+});
+
+test("generateDates: invalid input returns null", () => {
+  assert.equal(generateDates("nope", 2, 3), null);
+  assert.equal(generateDates("2026-02-30", 2, 3), null);
+  for (const n of [0, -1, 1.5, 31, NaN]) assert.equal(generateDates("2026-12-04", n, 3), null, `every ${n}`);
+  for (const c of [0, -1, 2.5, MAX_DATES_PER_ASSIGNMENT + 1]) {
+    assert.equal(generateDates("2026-12-04", 2, c), null, `count ${c}`);
+  }
+  assert.equal(generateDates("2026-12-04", 1, MAX_DATES_PER_ASSIGNMENT)?.length, MAX_DATES_PER_ASSIGNMENT);
+});
+
+// ── Server-side cutoff for "past" ───────────────────────────────────
+
+test("earliestLocalDay: the earliest calendar day that exists anywhere right now", () => {
+  assert.equal(earliestLocalDay(new Date("2026-12-03T10:00:00Z")), "2026-12-02");
+  assert.equal(earliestLocalDay(new Date("2026-12-03T12:00:00Z")), "2026-12-03");
+  assert.equal(earliestLocalDay(new Date("2027-01-01T05:00:00Z")), "2026-12-31");
 });

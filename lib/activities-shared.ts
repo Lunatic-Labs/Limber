@@ -289,3 +289,25 @@ export function filterExercises<
     })
     .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
 }
+
+// ── Date helpers for assigning ──────────────────────────────────────
+
+// The earliest calendar day that exists anywhere on Earth right now
+// (UTC-12). The server doesn't know the patient's timezone when a physician
+// assigns, so it only rejects dates that are past for everyone; the form
+// itself blocks the physician's own past days.
+export function earliestLocalDay(now: Date): string {
+  return localDay(now, "Etc/GMT+12");
+}
+
+// "Every N days, K times" starting on `start` (inclusive). Returns null for
+// an invalid start, interval (1-30) or count (1-MAX_DATES_PER_ASSIGNMENT).
+export function generateDates(start: string, everyDays: number, count: number): string[] | null {
+  if (!isValidDay(start)) return null;
+  if (!Number.isInteger(everyDays) || everyDays < 1 || everyDays > 30) return null;
+  if (!Number.isInteger(count) || count < 1 || count > MAX_DATES_PER_ASSIGNMENT) return null;
+  const [y, m, d] = start.split("-").map(Number);
+  return Array.from({ length: count }, (_, i) =>
+    new Date(Date.UTC(y, m - 1, d + i * everyDays)).toISOString().slice(0, 10)
+  );
+}

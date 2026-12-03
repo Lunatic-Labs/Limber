@@ -3,8 +3,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { buttonClass } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/page-header";
-import { BADGE_CLASS, STATE_LABEL, browserZone, formatDay } from "./activity-ui";
+import { ACTIVITIES_CHANGED_EVENT, BADGE_CLASS, STATE_LABEL, browserZone, formatDay } from "./activity-ui";
 import {
+  MAX_DISCOMFORT,
+  NOTE_MAX_LENGTH,
   activityTimelineState,
   addDays,
   canPatientCompleteActivity,
@@ -23,6 +25,8 @@ type TimelineActivity = {
   dueDate: string;
   status: "assigned" | "completed";
   completedAt: string | null;
+  discomfortLevel: number | null;
+  patientNote: string | null;
   planId: string;
   planTitle: string;
   planStatus: PlanStatus;
@@ -50,6 +54,8 @@ export function ActivityTimeline() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [discomfort, setDiscomfort] = useState("");
+  const [note, setNote] = useState("");
   const todayRef = useRef<HTMLLIElement | null>(null);
   const scrolled = useRef(false);
   const dialogRef = useRef<HTMLDialogElement | null>(null);
@@ -125,8 +131,31 @@ export function ActivityTimeline() {
     if (!selected && dlg.open) dlg.close();
   }, [selected]);
 
+  // Start the feedback fields from what is already saved whenever a
+  // different activity is opened.
+  useEffect(() => {
+    setDiscomfort(selected?.discomfortLevel != null ? String(selected.discomfortLevel) : "");
+    setNote(selected?.patientNote ?? "");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedId]);
+
+  const feedbackDirty =
+    !!selected &&
+    (discomfort !== (selected.discomfortLevel != null ? String(selected.discomfortLevel) : "") ||
+      note.trim() !== (selected.patientNote ?? ""));
+  const feedbackBody = () => ({
+    discomfortLevel: discomfort === "" ? null : Number(discomfort),
+    patientNote: note.trim() === "" ? null : note,
+  });
+
   const stateOf = (a: TimelineActivity) =>
     activityTimelineState(a.dueDate, a.status, a.planStatus, today ?? a.dueDate);
+
+  // Applies a successful response to the local list and tells the nav badge.
+  function applyUpdate(id: string, patch: Partial<TimelineActivity>) {
+    setItems((prev) => prev.map((x) => (x.id === id ? { ...x, ...patch } : x)));
+    window.dispatchEvent(new Event(ACTIVITIES_CHANGED_EVENT));
+  }
 
   async function setCompleted(a: TimelineActivity, completed: boolean) {
     setBusyId(a.id);
@@ -134,19 +163,46 @@ export function ActivityTimeline() {
     try {
       const res = await fetch(`/api/activities/${a.id}/complete`, {
         method: completed ? "POST" : "DELETE",
+        ...(completed
+          ? { headers: { "Content-Type": "application/json" }, body: JSON.stringify(feedbackBody()) }
+          : {}),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         setActionError(data.error ?? "Could not update this activity.");
         return;
       }
-      setItems((prev) =>
-        prev.map((x) =>
-          x.id === a.id
-            ? { ...x, status: data.activity.status, completedAt: data.activity.completedAt }
-            : x
-        )
-      );
+      applyUpdate(a.id, {
+        status: data.activity.status,
+        completedAt: data.activity.completedAt,
+        discomfortLevel: data.activity.discomfortLevel,
+        patientNote: data.activity.patientNote,
+      });
+    } catch {
+      setActionError("Could not reach the server.");
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function saveFeedback(a: TimelineActivity) {
+    setBusyId(a.id);
+    setActionError(null);
+    try {
+      const res = await fetch(`/api/activities/${a.id}/feedback`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(feedbackBody()),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setActionError(data.error ?? "Could not save your feedback.");
+        return;
+      }
+      applyUpdate(a.id, {
+        discomfortLevel: data.activity.discomfortLevel,
+        patientNote: data.activity.patientNote,
+      });
     } catch {
       setActionError("Could not reach the server.");
     } finally {
@@ -328,6 +384,52 @@ export function ActivityTimeline() {
               {selected.details?.trim() || "No extra details for this activity."}
             </p>
 
+            {canPatientCompleteActivity(selected.planStatus) ? (
+              <fieldset className="space-y-3 rounded-lg bg-brand-50 p-3">
+                <legend className="px-1 text-sm font-semibold">
+                  How did it feel? <span className="font-normal text-ink-muted">(optional)</span>
+                </legend>
+                <div className="space-y-1">
+                  <label htmlFor="fb-discomfort" className="text-sm">
+                    Discomfort
+                  </label>
+                  <select
+                    id="fb-discomfort"
+                    value={discomfort}
+                    onChange={(e) => setDiscomfort(e.target.value)}
+                    className="min-h-[44px] w-full rounded-lg border border-slate-300 bg-card px-3 py-2 text-base focus:border-brand-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-200"
+                  >
+                    <option value="">Not rated</option>
+                    {Array.from({ length: MAX_DISCOMFORT + 1 }, (_, n) => (
+                      <option key={n} value={n}>
+                        {n === 0 ? "0 – none" : n === MAX_DISCOMFORT ? `${n} – worst` : n}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="space-y-1">
+                  <label htmlFor="fb-note" className="text-sm">
+                    Notes for your physician
+                  </label>
+                  <textarea
+                    id="fb-note"
+                    rows={3}
+                    maxLength={NOTE_MAX_LENGTH}
+                    value={note}
+                    onChange={(e) => setNote(e.target.value)}
+                    className="min-h-[44px] w-full rounded-lg border border-slate-300 bg-card px-3 py-2 text-base focus:border-brand-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-200"
+                  />
+                </div>
+              </fieldset>
+            ) : (
+              (selected.discomfortLevel != null || selected.patientNote) && (
+                <div className="rounded-lg bg-slate-100 px-3 py-2 text-sm text-slate-700">
+                  {selected.discomfortLevel != null && <p>Discomfort: {selected.discomfortLevel}/10</p>}
+                  {selected.patientNote && <p className="whitespace-pre-line">{selected.patientNote}</p>}
+                </div>
+              )
+            )}
+
             {!canPatientCompleteActivity(selected.planStatus) && (
               <p className="rounded-lg bg-slate-100 px-3 py-2 text-sm text-slate-700">
                 This plan of care is archived, so this activity is view only.
@@ -360,6 +462,16 @@ export function ActivityTimeline() {
                     {busyId === selected.id ? "Saving…" : "Mark complete"}
                   </button>
                 ))}
+              {canPatientCompleteActivity(selected.planStatus) && feedbackDirty && (
+                <button
+                  type="button"
+                  disabled={busyId === selected.id}
+                  onClick={() => saveFeedback(selected)}
+                  className={buttonClass("secondary")}
+                >
+                  Save feedback
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => setSelectedId(null)}

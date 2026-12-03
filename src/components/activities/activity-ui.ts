@@ -29,3 +29,7 @@ export function formatDay(day: string, style: "long" | "short" = "long") {
 }
 
 export const browserZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
+
+// Fired on `window` after the patient completes/undoes an activity so the
+// nav badge can refresh right away.
+export const ACTIVITIES_CHANGED_EVENT = "limber:activities-changed";

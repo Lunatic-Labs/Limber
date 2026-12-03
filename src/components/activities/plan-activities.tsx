@@ -22,6 +22,8 @@ type PlanActivity = {
   dueDate: string;
   status: "assigned" | "completed";
   completedAt: string | null;
+  discomfortLevel: number | null;
+  patientNote: string | null;
   planStatus: PlanStatus;
 };
 
@@ -277,6 +279,20 @@ export function PlanActivities({ planId }: { planId: string }) {
                         <p className="mt-2 whitespace-pre-line break-words text-sm text-ink-muted">
                           {a.details}
                         </p>
+                      )}
+                      {(a.discomfortLevel != null || a.patientNote) && (
+                        <div className="mt-2 rounded-lg bg-brand-50 px-3 py-2 text-sm text-ink">
+                          <p className="font-semibold">Patient feedback</p>
+                          {a.discomfortLevel != null && (
+                            <p className={a.discomfortLevel >= 7 ? "font-semibold text-amber-900" : ""}>
+                              Discomfort: {a.discomfortLevel}/10
+                              {a.discomfortLevel >= 7 ? " (high)" : ""}
+                            </p>
+                          )}
+                          {a.patientNote && (
+                            <p className="whitespace-pre-line break-words">{a.patientNote}</p>
+                          )}
+                        </div>
                       )}
                     </li>
                   );

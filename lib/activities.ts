@@ -12,6 +12,8 @@ export const timelineColumns = {
   dueDate: activities.dueDate,
   status: activities.status,
   completedAt: activities.completedAt,
+  discomfortLevel: activities.discomfortLevel,
+  patientNote: activities.patientNote,
   planId: plansOfCare.id,
   planTitle: plansOfCare.title,
   planStatus: plansOfCare.status,

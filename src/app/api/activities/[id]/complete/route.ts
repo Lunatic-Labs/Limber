@@ -4,7 +4,7 @@ import { auth } from "@/auth";
 import { db } from "@/db";
 import { activities } from "@/db/schema";
 import { getActivityForPatient } from "@/lib/activities";
-import { canPatientCompleteActivity } from "@/lib/activities-shared";
+import { canPatientCompleteActivity, validateFeedback } from "@/lib/activities-shared";
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -12,7 +12,7 @@ type Ctx = { params: Promise<{ id: string }> };
 // (anyone else's id is a 404). Missed (past-due) and not-yet-due activities
 // can be completed; archived plans are read-only (409). Repeating the same
 // request is harmless.
-async function setCompleted(completed: boolean, { params }: Ctx) {
+async function setCompleted(completed: boolean, req: Request, { params }: Ctx) {
   const session = await auth();
   if (!session?.user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -33,12 +33,32 @@ async function setCompleted(completed: boolean, { params }: Ctx) {
     );
   }
 
+  // Optional feedback sent along with "mark complete" (discomfort + note).
+  // Undo never touches feedback.
+  let feedback = {};
+  if (completed) {
+    const text = await req.text();
+    if (text.trim()) {
+      let body: unknown;
+      try {
+        body = JSON.parse(text);
+      } catch {
+        return NextResponse.json({ error: "Invalid request." }, { status: 400 });
+      }
+      const parsed = validateFeedback(body);
+      if (!parsed.ok) {
+        return NextResponse.json({ error: parsed.error }, { status: 400 });
+      }
+      feedback = parsed.value;
+    }
+  }
+
   const now = new Date();
   const [updated] = await db
     .update(activities)
     .set(
       completed
-        ? { status: "completed", completedAt: activity.completedAt ?? now, updatedAt: now }
+        ? { ...feedback, status: "completed", completedAt: activity.completedAt ?? now, updatedAt: now }
         : { status: "assigned", completedAt: null, updatedAt: now }
     )
     .where(eq(activities.id, activity.id))
@@ -46,6 +66,8 @@ async function setCompleted(completed: boolean, { params }: Ctx) {
       id: activities.id,
       status: activities.status,
       completedAt: activities.completedAt,
+      discomfortLevel: activities.discomfortLevel,
+      patientNote: activities.patientNote,
     });
 
   return NextResponse.json({
@@ -56,12 +78,12 @@ async function setCompleted(completed: boolean, { params }: Ctx) {
   });
 }
 
-// POST /api/activities/:id/complete  -> mark complete
-export async function POST(_req: Request, ctx: Ctx) {
-  return setCompleted(true, ctx);
+// POST /api/activities/:id/complete  { discomfortLevel?, patientNote? }  -> mark complete
+export async function POST(req: Request, ctx: Ctx) {
+  return setCompleted(true, req, ctx);
 }
 
 // DELETE /api/activities/:id/complete  -> undo
-export async function DELETE(_req: Request, ctx: Ctx) {
-  return setCompleted(false, ctx);
+export async function DELETE(req: Request, ctx: Ctx) {
+  return setCompleted(false, req, ctx);
 }

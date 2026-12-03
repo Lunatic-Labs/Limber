@@ -383,3 +383,52 @@ export function resolveToday(tz: string | null | undefined, now: Date): Result<s
     return { ok: false, error: "Invalid timezone." };
   }
 }
+
+// ── Patient feedback (nice to have: discomfort + note) ──────────────
+
+export const MAX_DISCOMFORT = 10;
+export const NOTE_MAX_LENGTH = 1000;
+
+// A field left out (undefined) means "leave it as it is"; null or an empty
+// note clears it.
+export type Feedback = { discomfortLevel?: number | null; patientNote?: string | null };
+
+export function validateFeedback(raw: unknown): Result<Feedback> {
+  if (!isObject(raw)) return { ok: false, error: "Invalid request." };
+  const out: Feedback = {};
+
+  if (raw.discomfortLevel !== undefined) {
+    const v = raw.discomfortLevel;
+    if (v === null) {
+      out.discomfortLevel = null;
+    } else if (typeof v === "number" && Number.isInteger(v) && v >= 0 && v <= MAX_DISCOMFORT) {
+      out.discomfortLevel = v;
+    } else {
+      return { ok: false, error: `Discomfort must be a whole number from 0 to ${MAX_DISCOMFORT}.` };
+    }
+  }
+
+  if (raw.patientNote !== undefined) {
+    const v = raw.patientNote;
+    if (v === null) {
+      out.patientNote = null;
+    } else if (typeof v === "string") {
+      if (v.trim().length > NOTE_MAX_LENGTH) {
+        return { ok: false, error: `The note is too long (max ${NOTE_MAX_LENGTH} characters).` };
+      }
+      out.patientNote = v.trim() || null;
+    } else {
+      return { ok: false, error: "Invalid note." };
+    }
+  }
+
+  return { ok: true, value: out };
+}
+
+// ── Nav badge ───────────────────────────────────────────────────────
+
+// Text for the "due today" badge: nothing at zero, "9+" from ten up.
+export function formatBadgeCount(n: number): string | null {
+  if (!Number.isFinite(n) || n <= 0) return null;
+  return n > 9 ? "9+" : String(n);
+}

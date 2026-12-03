@@ -16,7 +16,10 @@ import {
   relativeDayLabel,
   earliestLocalDay,
   generateDates,
+  NOTE_MAX_LENGTH,
   filterExercises,
+  formatBadgeCount,
+  validateFeedback,
   canPhysicianEditActivity,
   localDay,
   validateActivityUpdate,
@@ -447,4 +450,62 @@ test("resolveToday: the day in the given timezone; missing/empty falls back to U
 
 test("resolveToday: invalid timezone is an error", () => {
   assert.equal(resolveToday("Mars/Olympus", new Date()).ok, false);
+});
+
+// ── Patient feedback (discomfort + note) ────────────────────────────
+
+test("feedback: accepts discomfort 0-10 and a trimmed note", () => {
+  for (const level of [0, 1, 5, 10]) {
+    const r = validateFeedback({ discomfortLevel: level });
+    assert.ok(r.ok, String(level));
+    assert.equal(r.value.discomfortLevel, level);
+  }
+  const r = validateFeedback({ discomfortLevel: 4, patientNote: "  Knee felt tight.  " });
+  assert.ok(r.ok);
+  assert.equal(r.value.patientNote, "Knee felt tight.");
+});
+
+test("feedback: discomfort must be a whole number from 0 to 10", () => {
+  for (const level of [-1, 11, 2.5, NaN, "5", true, {}]) {
+    assert.equal(validateFeedback({ discomfortLevel: level }).ok, false, String(level));
+  }
+});
+
+test("feedback: omitted fields are left unchanged, null/empty clears them", () => {
+  const none = validateFeedback({});
+  assert.ok(none.ok);
+  assert.equal("discomfortLevel" in none.value, false);
+  assert.equal("patientNote" in none.value, false);
+
+  const cleared = validateFeedback({ discomfortLevel: null, patientNote: "   " });
+  assert.ok(cleared.ok);
+  assert.equal(cleared.value.discomfortLevel, null);
+  assert.equal(cleared.value.patientNote, null);
+  const nullNote = validateFeedback({ patientNote: null });
+  assert.ok(nullNote.ok);
+  assert.equal(nullNote.value.patientNote, null);
+});
+
+test("feedback: note length limit and type", () => {
+  assert.ok(validateFeedback({ patientNote: "a".repeat(NOTE_MAX_LENGTH) }).ok);
+  assert.equal(validateFeedback({ patientNote: "a".repeat(NOTE_MAX_LENGTH + 1) }).ok, false);
+  assert.equal(validateFeedback({ patientNote: 5 }).ok, false);
+});
+
+test("feedback: non-object bodies are rejected", () => {
+  for (const raw of [null, undefined, "x", 5, []]) {
+    assert.equal(validateFeedback(raw).ok, false);
+  }
+});
+
+// ── Nav badge ───────────────────────────────────────────────────────
+
+test("formatBadgeCount: hidden at zero/invalid, capped at 9+", () => {
+  assert.equal(formatBadgeCount(0), null);
+  assert.equal(formatBadgeCount(-3), null);
+  assert.equal(formatBadgeCount(NaN), null);
+  assert.equal(formatBadgeCount(1), "1");
+  assert.equal(formatBadgeCount(9), "9");
+  assert.equal(formatBadgeCount(10), "9+");
+  assert.equal(formatBadgeCount(250), "9+");
 });

@@ -26,7 +26,7 @@ export function navForRole(role: string): NavItem[] {
   if (role === "patient") {
     return [
       { label: "My Plans of Care", href: "/patient" },
-      { label: "My Activities", href: "/patient/activities" },
+      { label: "My Activities", href: "/patient/activities", badge: "due-activities" },
       settings,
     ];
   }

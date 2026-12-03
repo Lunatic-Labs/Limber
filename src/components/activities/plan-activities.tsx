@@ -36,7 +36,9 @@ const input =
 export function PlanActivities({ planId }: { planId: string }) {
   const [today, setToday] = useState<string | null>(null);
   const [items, setItems] = useState<PlanActivity[]>([]);
-  const [truncated, setTruncated] = useState(false);
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [canManage, setCanManage] = useState(true);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -60,7 +62,8 @@ export function PlanActivities({ planId }: { planId: string }) {
       }
       setToday(data.today);
       setItems(data.activities);
-      setTruncated(!!data.truncated);
+      setNextCursor(data.nextCursor ?? null);
+      setCanManage(data.canManage !== false);
     } catch {
       setError("Could not reach the server.");
     } finally {
@@ -71,6 +74,32 @@ export function PlanActivities({ planId }: { planId: string }) {
   useEffect(() => {
     load();
   }, [load]);
+
+  // Appends the next page (the list is ordered by due date, then name).
+  async function loadMore() {
+    if (!nextCursor) return;
+    setLoadingMore(true);
+    setActionError(null);
+    try {
+      const res = await fetch(
+        `/api/plans/${planId}/activities?${tzQuery}&after=${encodeURIComponent(nextCursor)}`
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setActionError(data.error ?? "Could not load more activities.");
+        return;
+      }
+      setItems((prev) => {
+        const seen = new Set(prev.map((x) => x.id));
+        return [...prev, ...data.activities.filter((x: PlanActivity) => !seen.has(x.id))];
+      });
+      setNextCursor(data.nextCursor ?? null);
+    } catch {
+      setActionError("Could not reach the server.");
+    } finally {
+      setLoadingMore(false);
+    }
+  }
 
   const { upcoming, past } = useMemo(() => {
     const groups = groupActivitiesByDay(items);
@@ -152,7 +181,7 @@ export function PlanActivities({ planId }: { planId: string }) {
               <ul className="mt-2 space-y-2">
                 {dayItems.map((a) => {
                   const state = activityTimelineState(a.dueDate, a.status, a.planStatus, today!);
-                  const editable = canPhysicianEditActivity(a.dueDate, a.planStatus, today!);
+                  const editable = canPhysicianEditActivity(a.dueDate, a.planStatus, today!, canManage);
                   if (editingId === a.id) {
                     return (
                       <li key={a.id}>
@@ -257,7 +286,7 @@ export function PlanActivities({ planId }: { planId: string }) {
                               type="button"
                               onClick={() => startEdit(a)}
                               aria-label={`Edit ${a.name}`}
-                              className={buttonClass("secondary", "!min-h-[40px] !px-3 !text-sm")}
+                              className={buttonClass("secondary", "!px-3 !text-sm")}
                             >
                               Edit
                             </button>
@@ -267,7 +296,7 @@ export function PlanActivities({ planId }: { planId: string }) {
                               aria-label={`Delete ${a.name}`}
                               className={buttonClass(
                                 "ghost",
-                                "!min-h-[40px] !px-3 !text-sm !text-red-700 hover:!bg-red-50"
+                                "!px-3 !text-sm !text-red-700 hover:!bg-red-50"
                               )}
                             >
                               Delete
@@ -325,8 +354,13 @@ export function PlanActivities({ planId }: { planId: string }) {
   return (
     <div className="space-y-6">
       <p className="text-sm text-ink-muted" aria-live="polite">
-        {completedCount} of {items.length} completed
+        {completedCount} of {items.length} completed{nextCursor ? " (of those loaded so far)" : ""}
       </p>
+      {!canManage && planStatus !== "archived" && (
+        <p className="rounded-lg bg-slate-100 px-3 py-2 text-sm text-slate-700">
+          This patient is no longer assigned to you, so these activities are view only.
+        </p>
+      )}
       {planStatus === "archived" && (
         <p className="rounded-lg bg-slate-100 px-3 py-2 text-sm text-slate-700">
           This plan of care is archived, so its activities are view only.
@@ -354,8 +388,20 @@ export function PlanActivities({ planId }: { planId: string }) {
           {renderGroups(past)}
         </section>
       )}
-      {truncated && (
-        <p className="text-sm text-ink-muted">Showing the first 500 activities on this plan.</p>
+      {nextCursor && (
+        <div className="space-y-2">
+          <p className="text-sm text-ink-muted">
+            Activities are listed by due date. More are available.
+          </p>
+          <button
+            type="button"
+            onClick={loadMore}
+            disabled={loadingMore}
+            className={buttonClass("secondary")}
+          >
+            {loadingMore ? "Loading…" : "Load more activities"}
+          </button>
+        </div>
       )}
     </div>
   );

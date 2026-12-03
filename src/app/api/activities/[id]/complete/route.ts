@@ -1,9 +1,9 @@
 import { NextResponse } from "next/server";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { auth } from "@/auth";
 import { db } from "@/db";
 import { activities } from "@/db/schema";
-import { getActivityForPatient } from "@/lib/activities";
+import { getActivityForPatient, patientCanWritePlan } from "@/lib/activities";
 import { canPatientCompleteActivity, validateFeedback } from "@/lib/activities-shared";
 
 type Ctx = { params: Promise<{ id: string }> };
@@ -61,7 +61,13 @@ async function setCompleted(completed: boolean, req: Request, { params }: Ctx) {
         ? { ...feedback, status: "completed", completedAt: activity.completedAt ?? now, updatedAt: now }
         : { status: "assigned", completedAt: null, updatedAt: now }
     )
-    .where(eq(activities.id, activity.id))
+    .where(
+      and(
+        eq(activities.id, activity.id),
+        // Re-checked atomically: an archive since the lookup above blocks the write.
+        patientCanWritePlan(activities.planOfCareId, session.user.id)
+      )
+    )
     .returning({
       id: activities.id,
       status: activities.status,
@@ -69,6 +75,16 @@ async function setCompleted(completed: boolean, req: Request, { params }: Ctx) {
       discomfortLevel: activities.discomfortLevel,
       patientNote: activities.patientNote,
     });
+
+  if (!updated) {
+    // Deleted (404) or its plan archived (409) between the lookup and the write.
+    const again = await getActivityForPatient(activity.id, session.user.id);
+    if (!again) return NextResponse.json({ error: "Not found" }, { status: 404 });
+    return NextResponse.json(
+      { error: "This plan of care is archived, so its activities can't be changed." },
+      { status: 409 }
+    );
+  }
 
   return NextResponse.json({
     activity: {

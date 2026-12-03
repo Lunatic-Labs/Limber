@@ -48,7 +48,6 @@ export function ActivityTimeline() {
   const [today, setToday] = useState<string | null>(null);
   const [items, setItems] = useState<TimelineActivity[]>([]);
   const [range, setRange] = useState<{ from: string; to: string } | null>(null);
-  const [truncated, setTruncated] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -62,29 +61,73 @@ export function ActivityTimeline() {
   const shownToday = useRef<string | null>(null);
   shownToday.current = today;
 
-  const load = useCallback(async (from?: string, to?: string) => {
-    setLoading(true);
-    setError(null);
-    try {
+  // Fetches every row of one bounded window (the server caps window width
+  // and page size), following the cursor until the last page.
+  const fetchWindow = useCallback(async (from?: string, to?: string) => {
+    const all: TimelineActivity[] = [];
+    let after: string | null = null;
+    let meta: { today: string; from: string; to: string } | null = null;
+    do {
       const qs = new URLSearchParams({ tz: browserZone() });
       if (from) qs.set("from", from);
       if (to) qs.set("to", to);
+      if (after) qs.set("after", after);
       const res = await fetch(`/api/activities?${qs}`);
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        setError(data.error ?? "Could not load your activities.");
-        return;
-      }
-      setToday(data.today);
-      setItems(data.activities);
-      setRange({ from: data.from, to: data.to });
-      setTruncated(!!data.truncated);
-    } catch {
-      setError("Could not reach the server.");
+      if (!res.ok) throw new Error(data.error ?? "Could not load your activities.");
+      meta = { today: data.today, from: data.from, to: data.to };
+      all.push(...data.activities);
+      after = data.nextCursor ?? null;
+    } while (after);
+    return { items: all, ...meta! };
+  }, []);
+
+  // Initial load (and the midnight refresh): the default window around today.
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const w = await fetchWindow();
+      setToday(w.today);
+      setItems(w.items);
+      setRange({ from: w.from, to: w.to });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not reach the server.");
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [fetchWindow]);
+
+  // "Show earlier / later" fetch only the next 30-day slice beside the
+  // current range and merge it in, so every request stays a small bounded
+  // window no matter how far the patient scrolls.
+  const extend = useCallback(
+    async (dir: "earlier" | "later") => {
+      if (!range) return;
+      setLoading(true);
+      setError(null);
+      try {
+        const slice =
+          dir === "earlier"
+            ? { from: addDays(range.from, -30), to: addDays(range.from, -1) }
+            : { from: addDays(range.to, 1), to: addDays(range.to, 30) };
+        const w = await fetchWindow(slice.from, slice.to);
+        setItems((prev) => {
+          const seen = new Set(prev.map((x) => x.id));
+          return [...prev, ...w.items.filter((x) => !seen.has(x.id))];
+        });
+        setRange({
+          from: dir === "earlier" ? slice.from : range.from,
+          to: dir === "later" ? slice.to : range.to,
+        });
+      } catch (e) {
+        setError(e instanceof Error ? e.message : "Could not reach the server.");
+      } finally {
+        setLoading(false);
+      }
+    },
+    [range, fetchWindow]
+  );
 
   useEffect(() => {
     load();
@@ -236,14 +279,14 @@ export function ActivityTimeline() {
         <div className="flex flex-wrap gap-3">
           <button
             type="button"
-            onClick={() => load(addDays(range.from, -30), range.to)}
+            onClick={() => extend("earlier")}
             className={buttonClass("secondary")}
           >
             Show earlier
           </button>
           <button
             type="button"
-            onClick={() => load(range.from, addDays(range.to, 30))}
+            onClick={() => extend("later")}
             className={buttonClass("secondary")}
           >
             Show later
@@ -258,7 +301,7 @@ export function ActivityTimeline() {
       {range && (
         <button
           type="button"
-          onClick={() => load(addDays(range.from, -30), range.to)}
+          onClick={() => extend("earlier")}
           disabled={loading}
           className={buttonClass("secondary")}
         >
@@ -327,7 +370,7 @@ export function ActivityTimeline() {
                           aria-label={`${canStart ? "Start" : "View"} ${a.name}`}
                           className={buttonClass(
                             canStart ? "primary" : "secondary",
-                            "!min-h-[40px] !px-4 !text-sm"
+                            "!px-4 !text-sm"
                           )}
                         >
                           {canStart ? "Start" : "View"}
@@ -345,16 +388,16 @@ export function ActivityTimeline() {
       {range && (
         <button
           type="button"
-          onClick={() => load(range.from, addDays(range.to, 30))}
+          onClick={() => extend("later")}
           disabled={loading}
           className={buttonClass("secondary")}
         >
           Show later
         </button>
       )}
-      {truncated && (
-        <p className="text-sm text-ink-muted">
-          Showing the first 500 activities in this range. Narrow the range to see the rest.
+      {error && (
+        <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
+          {error}
         </p>
       )}
 

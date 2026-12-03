@@ -1,9 +1,9 @@
 import { NextResponse } from "next/server";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { auth } from "@/auth";
 import { db } from "@/db";
 import { activities } from "@/db/schema";
-import { getActivityForPatient } from "@/lib/activities";
+import { getActivityForPatient, patientCanWritePlan } from "@/lib/activities";
 import { canPatientCompleteActivity, validateFeedback } from "@/lib/activities-shared";
 
 type Ctx = { params: Promise<{ id: string }> };
@@ -47,12 +47,24 @@ export async function PUT(req: Request, { params }: Ctx) {
   const [updated] = await db
     .update(activities)
     .set({ ...parsed.value, updatedAt: new Date() })
-    .where(eq(activities.id, activity.id))
+    .where(
+      and(
+        eq(activities.id, activity.id),
+        patientCanWritePlan(activities.planOfCareId, session.user.id)
+      )
+    )
     .returning({
       id: activities.id,
       discomfortLevel: activities.discomfortLevel,
       patientNote: activities.patientNote,
     });
-  if (!updated) return NextResponse.json({ error: "Not found" }, { status: 404 });
+  if (!updated) {
+    const again = await getActivityForPatient(activity.id, session.user.id);
+    if (!again) return NextResponse.json({ error: "Not found" }, { status: 404 });
+    return NextResponse.json(
+      { error: "This plan of care is archived, so its activities can't be changed." },
+      { status: 409 }
+    );
+  }
   return NextResponse.json({ activity: updated });
 }

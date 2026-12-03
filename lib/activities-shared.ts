@@ -249,13 +249,67 @@ export function canPatientCompleteActivity(planStatus: PlanStatus): boolean {
 }
 
 // Physicians may edit/delete only today-or-later activities on a
-// non-archived plan; past-dated ones are history.
+// non-archived plan, and only while they are the patient's CURRENT
+// physician (a former physician keeps read access, not write access).
+// Past-dated activities are history.
 export function canPhysicianEditActivity(
   dueDate: string,
   planStatus: PlanStatus,
-  today: string
+  today: string,
+  isCurrentPhysician = true
 ): boolean {
-  return planStatus !== "archived" && dueDate >= today;
+  return isCurrentPhysician && planStatus !== "archived" && dueDate >= today;
+}
+
+// ── Cursor pagination ───────────────────────────────────────────────
+
+// Activity lists are ordered by (dueDate, name, id); a cursor is the last
+// row's key, base64url-encoded so it is opaque to clients.
+export const ACTIVITY_PAGE_SIZE = 200;
+export const ACTIVITY_PAGE_SIZE_MAX = 500;
+
+export type ActivityCursor = { dueDate: string; name: string; id: string };
+
+export function encodeActivityCursor(c: ActivityCursor): string {
+  return Buffer.from(JSON.stringify([c.dueDate, c.name, c.id])).toString("base64url");
+}
+
+export function decodeActivityCursor(raw: string | null | undefined): Result<ActivityCursor | null> {
+  if (!raw) return { ok: true, value: null };
+  try {
+    const v = JSON.parse(Buffer.from(raw, "base64url").toString("utf8"));
+    if (
+      Array.isArray(v) &&
+      v.length === 3 &&
+      typeof v[0] === "string" &&
+      isValidDay(v[0]) &&
+      typeof v[1] === "string" &&
+      typeof v[2] === "string" &&
+      /^[0-9a-f-]{36}$/i.test(v[2])
+    ) {
+      return { ok: true, value: { dueDate: v[0], name: v[1], id: v[2] } };
+    }
+  } catch {
+    // fall through
+  }
+  return { ok: false, error: "Invalid cursor." };
+}
+
+// `limit` query value -> page size (default 200, 1..500).
+export function parsePageSize(raw: string | null | undefined): number {
+  const n = Number(raw);
+  if (!raw || !Number.isInteger(n) || n < 1) return ACTIVITY_PAGE_SIZE;
+  return Math.min(n, ACTIVITY_PAGE_SIZE_MAX);
+}
+
+// Rows fetched with limit+1: trims to the page and yields the next cursor.
+export function paginateActivities<T extends ActivityCursor>(
+  rows: T[],
+  pageSize: number
+): { page: T[]; nextCursor: string | null } {
+  if (rows.length <= pageSize) return { page: rows, nextCursor: null };
+  const page = rows.slice(0, pageSize);
+  return { page, nextCursor: encodeActivityCursor(page[page.length - 1]) };
 }
 
 // ── Library filtering (used by the physician's library page) ────────

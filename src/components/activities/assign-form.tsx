@@ -220,7 +220,7 @@ export function AssignForm({
                       onClick={() => toggleExercise(ex)}
                       aria-pressed={picked}
                       aria-label={`${picked ? "Remove" : "Add"} ${ex.name}`}
-                      className={buttonClass(picked ? "primary" : "secondary", "!min-h-[40px] !px-3 !text-sm")}
+                      className={buttonClass(picked ? "primary" : "secondary", "!px-3 !text-sm")}
                     >
                       {picked ? "Added" : "Add"}
                     </button>

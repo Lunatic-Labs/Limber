@@ -293,7 +293,7 @@ export function ExerciseLibrary({
                       type="button"
                       onClick={() => startEdit(e)}
                       aria-label={`Edit ${e.name}`}
-                      className={buttonClass("secondary", "!min-h-[40px] !px-3 !text-sm")}
+                      className={buttonClass("secondary", "!px-3 !text-sm")}
                     >
                       Edit
                     </button>
@@ -301,7 +301,7 @@ export function ExerciseLibrary({
                       type="button"
                       onClick={() => remove(e)}
                       aria-label={`Delete ${e.name}`}
-                      className={buttonClass("ghost", "!min-h-[40px] !px-3 !text-sm !text-red-700 hover:!bg-red-50")}
+                      className={buttonClass("ghost", "!px-3 !text-sm !text-red-700 hover:!bg-red-50")}
                     >
                       Delete
                     </button>

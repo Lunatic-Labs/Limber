@@ -5,6 +5,7 @@ import { auth } from "@/auth";
 import { db } from "@/db";
 import { exercises } from "@/db/schema";
 import { getPlanForUser } from "@/lib/chat";
+import { isCurrentPhysicianOf } from "@/lib/activities";
 import { PageHeader, EmptyState } from "@/components/ui/page-header";
 import { ButtonLink } from "@/components/ui/button";
 import { AssignForm } from "@/components/activities/assign-form";
@@ -23,12 +24,18 @@ export default async function AssignActivityPage({
 
   const infoHref = `/physician/plans/${plan.id}/conversation?tab=info`;
 
-  if (plan.status === "archived") {
+  const canManage = await isCurrentPhysicianOf(plan.patientUserId, session.user.id);
+
+  if (plan.status === "archived" || !canManage) {
     return (
       <main className="mx-auto max-w-2xl">
         <PageHeader title="Assign activity" />
         <EmptyState>
-          <p>This plan of care is archived, so activities can&apos;t be assigned.</p>
+          <p>
+            {plan.status === "archived"
+              ? "This plan of care is archived, so activities can't be assigned."
+              : "This patient is no longer assigned to you, so activities can't be assigned."}
+          </p>
           <div className="mt-4">
             <ButtonLink href={infoHref} variant="secondary">
               Back to plan details

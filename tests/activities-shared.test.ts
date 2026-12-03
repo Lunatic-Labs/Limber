@@ -509,3 +509,27 @@ test("formatBadgeCount: hidden at zero/invalid, capped at 9+", () => {
   assert.equal(formatBadgeCount(10), "9+");
   assert.equal(formatBadgeCount(250), "9+");
 });
+
+test("physician edit: a former physician can't edit even a future activity on an active plan", () => {
+  assert.equal(canPhysicianEditActivity("2026-12-10", "active", TODAY, false), false);
+  assert.equal(canPhysicianEditActivity("2026-12-10", "active", TODAY, true), true);
+});
+
+test("cursor: round-trips, rejects garbage, and paginates", async () => {
+  const m = await import("../lib/activities-shared");
+  const c = { dueDate: "2026-12-03", name: "Squat | deep", id: "123e4567-e89b-12d3-a456-426614174000" };
+  const d = m.decodeActivityCursor(m.encodeActivityCursor(c));
+  assert.ok(d.ok);
+  assert.deepEqual(d.value, c);
+  assert.deepEqual(m.decodeActivityCursor(null), { ok: true, value: null });
+  for (const bad of ["x", "e30", Buffer.from('["nope","a","b"]').toString("base64url")]) {
+    assert.equal(m.decodeActivityCursor(bad).ok, false, bad);
+  }
+  const rows = Array.from({ length: 6 }, (_, i) => ({ ...c, name: `n${i}` }));
+  const p = m.paginateActivities(rows, 5);
+  assert.equal(p.page.length, 5);
+  assert.ok(p.nextCursor);
+  assert.equal(m.paginateActivities(rows.slice(0, 5), 5).nextCursor, null);
+  assert.equal(m.parsePageSize("9999"), m.ACTIVITY_PAGE_SIZE_MAX);
+  assert.equal(m.parsePageSize("abc"), m.ACTIVITY_PAGE_SIZE);
+});

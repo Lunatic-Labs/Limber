@@ -15,19 +15,17 @@ A physician assigns activities (usually PT exercises) to a patient on a specific
 | 5 | Stored status is only `assigned` or `completed`. "Due today", "upcoming" and "missed" are **computed** from the date. "Start" opens the detail view (it is not a stored state). Patients may complete early and may undo a completion (while the activity is editable, see Read-only rules). |
 | 6 | Physician can see completion status and can edit the activities on their POCs. |
 | 7 | Archived POCs' activities remain visible on the patient timeline as history: greyed out, view only. |
+| 7b | **Patients can complete missed (past-due) activities.** Physicians cannot edit or delete past-dated activities (they are history). |
 | 8 | No chat message is posted when an activity is assigned. |
 | 9 | Discomfort/notes columns are in the first schema change; the UI comes later (Part 6). |
 | 10 | Notifications v1: an in-app badge/icon only. No toasts, push or email yet. |
 
 ## Read-only rules
-An activity is **read-only** (no edit, delete, complete, or undo, for either role) when any of these is true:
-- its POC is archived;
-- its due date is before today (patient's local day).
-
-Read-only activities are shown greyed out on the patient timeline. An incomplete read-only activity is labeled **Missed**; a completed one keeps its completed state.
-Items due today or later on an active POC are editable.
-
-> Assumption to confirm: "past" means due date earlier than today. If patients should still be able to complete a missed activity, only the archived-POC rule applies to patients. See Open Questions.
+- **Archived POC:** every activity is read-only for both roles (no edit, delete, complete or undo). Shown greyed out on the patient timeline.
+- **Past-dated activities (due date before today, active POC):**
+  - Patient: can still **complete and undo** them. An incomplete one is labeled **Missed** (clearly marked, not greyed out).
+  - Physician: cannot edit or delete them (they are history). Physician can still see their status.
+- **Today or later on an active POC:** physician can edit/delete; patient can complete/undo.
 
 ## Roles and access
 - **Physician:** create, edit, delete activities only on POCs where they are the plan's physician and the plan is active. Manage their own library only.
@@ -59,7 +57,7 @@ The patient is derived from the POC. Not stored on the activity.
 - Pure logic in `lib/activities-shared.ts` with tests in `tests/activities-shared.test.ts` (written first):
   - input validation (name/details lengths, date format, date list limits);
   - `activityTimelineState(dueDate, status, planStatus, today)` returns `due-today | upcoming | missed | completed | archived`;
-  - `isActivityReadOnly`, `canEditActivity`, `canCompleteActivity`.
+  - `canPatientCompleteActivity` (false only when the POC is archived) and `canPhysicianEditActivity` (false when archived or due date is before today).
 - Limits (proposed): name 1–120 chars, details ≤ 2000, ≤ 10 exercises × ≤ 31 dates per assignment (max 100 rows per request).
 
 **Acceptance criteria**
@@ -73,7 +71,7 @@ The patient is derived from the POC. Not stored on the activity.
 
 ### Part 2 — Exercise library
 - API: `GET/POST /api/exercises`, `PATCH/DELETE /api/exercises/[id]` (physician only, own exercises only).
-- UI: physician page to browse, add, edit, delete exercises. Starter set seeded for new physicians (and `db/seed.ts`).
+- UI: physician page to browse, add, edit, delete exercises. Starter set seeded for new physicians (and `db/seed.ts`); see "Starter exercise set" below.
 
 **Acceptance criteria**
 - A physician sees only their own exercises; another physician's id returns 404.
@@ -99,14 +97,15 @@ The patient is derived from the POC. Not stored on the activity.
 - Visual timeline across all of the patient's POCs, grouped by day, each item labeled with its POC (e.g. "Knee injury"). Opens scrolled to today.
 - Today: items have a **Start** button that opens the detail view (name, details, POC) with **Mark complete** and **Undo**.
 - Upcoming: shown, viewable, completable early.
-- Past/archived: greyed out, view only; incomplete past items labeled **Missed**.
+- Past-due and incomplete: labeled **Missed**, still completable (not greyed out). Completed past items show as completed.
+- Archived POCs: greyed out, view only.
 - `GET /api/activities?from=&to=` (date-range paging) and `POST/DELETE /api/activities/[id]/complete`.
 
 **Acceptance criteria**
 - Jane Doe's example: 3 POCs with 2–3 exercises every other day for a week shows as one timeline, correctly marked due/upcoming/completed.
 - Patient sees only their own activities; other patients' ids return 404.
 - Completing sets `status` and `completed_at`; undo clears them.
-- Read-only items expose no action buttons and the API returns 409 for them.
+- Missed activities can be completed and undone; archived-POC activities expose no action buttons and the API returns 409 for them.
 - Keyboard navigable and screen-reader friendly; honors the accessibility preferences from LIM-15.
 
 **Edge cases:** empty state; many days of history (paging); today rolling over to tomorrow while the page is open; completing twice; patient with archived and active POCs; timezone handling.
@@ -118,7 +117,7 @@ The patient is derived from the POC. Not stored on the activity.
 
 **Acceptance criteria**
 - Physician sees completion state for their patients' activities.
-- Editing a completed activity is allowed only while it is not read-only; the physician cannot move a due date into the past.
+- The physician can edit/delete activities due today or later on an active POC, including completed ones (with a confirm); past-dated activities are view only, and a due date cannot be moved into the past.
 - Former patients' (reassigned) POCs are view only for the old physician.
 
 **Edge cases:** edit/delete racing with a patient completing; deleting a completed activity (confirm prompt).
@@ -139,7 +138,15 @@ Recurrence rules, structured sets/reps/duration fields, exercise demo media, sha
 ## Testing
 Per project philosophy: tests are written before each part, and the **full suite** (`npm test`) runs against every part. Pure-logic tests cover Part 1 thoroughly; route/UI tests are limited by the lack of a route-test harness (pre-existing gap).
 
+## Starter exercise set
+Source material collected by the team (body regions + exercise types, typical prescription format "sets x reps, hold time, frequency, pain/effort rating"; reference sites: goldenstateortho.com and oahct.com PT exercise lists). Proposed handling:
+- **Curate, don't dump.** Seed ~50–80 common exercises (not the full ~500 list), reviewed by the clinical advisor before seeding. Each has a name and plain-language `details` (how to do it, with a suggested sets/reps/hold left for the physician to fill in per assignment).
+- **Body region/category tag (proposed):** add an optional `category` column on `exercise` (confirmed; Neck, Shoulder & scapula, Elbow/wrist/hand, Core & spine, Hip & pelvis, Knee & thigh, Ankle & foot, Balance/gait/functional, Stretching & mobility, Neuro/vestibular/breathing) so the library can be filtered. Copied onto the activity? No; only name/details are copied.
+- Dosage stays free text in `details` for v1 (structured sets/reps/hold stays out of scope), but the assign form pre-fills a placeholder like "3 x 10, hold 30 s, 2x/day".
+- Seed content lives in a data file (`db/starter-exercises.ts`) so it can be reviewed in a PR separately from code.
+- Patient-facing wording only; no medical claims. Sample data only in v1.
+
 ## Open questions
-- Can a patient complete a **missed** (past-due) activity, or is it strictly read-only? (Current assumption: read-only.)
-- Should the physician see the patient's timezone-sensitive "today" or a fixed one when judging "missed"? (Assumption: each patient's local day, sent from the browser.)
-- Seed starter exercise set contents: to be supplied by the clinical advisor.
+- ~~`category` column~~ — **confirmed**: add the optional `category` column on `exercise` in Part 1 (library is filterable by it).
+- Starter set: first draft (77 exercises across 10 categories) is in `db/starter-exercises.ts`; the clinical advisor needs to review/trim before it is seeded.
+- "Today" for "missed" is each patient's local day, sent from the browser (assumption).

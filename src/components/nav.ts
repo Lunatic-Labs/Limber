@@ -19,13 +19,14 @@ export function navForRole(role: string): NavItem[] {
     return [
       { label: "Patients", href: "/physician" },
       { label: "Manage Activities", href: "/physician/activities" },
+      { label: "Exercise Library", href: "/physician/exercises" },
       settings,
     ];
   }
   if (role === "patient") {
     return [
       { label: "My Plans of Care", href: "/patient" },
-      { label: "My Activities", href: "/patient/activities" },
+      { label: "My Activities", href: "/patient/activities", badge: "due-activities" },
       settings,
     ];
   }

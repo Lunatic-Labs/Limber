@@ -6,6 +6,8 @@ import { usePathname } from "next/navigation";
 import { Wordmark } from "@/components/ui/wordmark";
 import { Avatar } from "@/components/ui/avatar";
 import { SignOutButton } from "@/components/sign-out-button";
+import { useDueActivityCount } from "@/components/activities/use-due-count";
+import { formatBadgeCount } from "@/lib/activities-shared";
 
 const linkBase =
   "flex min-h-[44px] items-center rounded-lg px-3 text-base font-medium transition-colors duration-fast focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500";
@@ -87,7 +89,27 @@ function NavGroup({
   );
 }
 
-export type NavItem = { label: string; href: string; children?: NavItem[] };
+// `badge: "due-activities"` shows the patient's count of activities due
+// today (and not completed) next to the label.
+export type NavItem = {
+  label: string;
+  href: string;
+  children?: NavItem[];
+  badge?: "due-activities";
+};
+
+function CountBadge({ count }: { count: number }) {
+  const text = formatBadgeCount(count);
+  if (!text) return null;
+  return (
+    <span className="ml-2 inline-flex min-w-[1.5rem] items-center justify-center rounded-full bg-brand-600 px-1.5 py-0.5 text-xs font-bold leading-none text-white">
+      <span aria-hidden>{text}</span>
+      <span className="sr-only">
+        {count} {count === 1 ? "activity" : "activities"} due today
+      </span>
+    </span>
+  );
+}
 
 // Signed-in layout: left sidebar on desktop, slide-in drawer on phones.
 export function AppShell({
@@ -105,6 +127,7 @@ export function AppShell({
 }) {
   const [open, setOpen] = useState(false);
   const pathname = usePathname();
+  const dueCount = useDueActivityCount(nav.some((i) => i.badge === "due-activities"));
   const headerRef = useRef<HTMLElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const [headerH, setHeaderH] = useState(0);
@@ -194,6 +217,7 @@ export function AppShell({
               className={`${linkBase} ${active ? linkOn : linkOff}`}
             >
               {item.label}
+              {item.badge === "due-activities" && <CountBadge count={dueCount} />}
             </Link>
           );
         })}
@@ -227,7 +251,7 @@ export function AppShell({
           onClick={() => setOpen((o) => !o)}
           aria-label={open ? "Close menu" : "Open menu"}
           aria-expanded={open}
-          className="flex h-11 w-11 items-center justify-center rounded-lg text-brand-800 transition-colors duration-fast hover:bg-brand-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
+          className="relative flex h-11 w-11 items-center justify-center rounded-lg text-brand-800 transition-colors duration-fast hover:bg-brand-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
         >
           <svg viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
             <path
@@ -249,6 +273,9 @@ export function AppShell({
               style={{ transformBox: "fill-box" }}
             />
           </svg>
+          {dueCount > 0 && !open && (
+            <span aria-hidden className="absolute right-1.5 top-1.5 h-2.5 w-2.5 rounded-full bg-brand-600 ring-2 ring-white" />
+          )}
         </button>
       </header>
 

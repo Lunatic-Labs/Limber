@@ -5,6 +5,7 @@ import { auth } from "@/auth";
 import { db } from "@/db";
 import { users } from "@/db/schema";
 import { getPlanForUser } from "@/lib/chat";
+import { isCurrentPhysicianOf } from "@/lib/activities";
 import { canArchivePlan, canEditPlan } from "@/lib/plans-shared";
 import { getMediaPage, getPlanDetails } from "@/lib/media";
 import {
@@ -77,6 +78,10 @@ export async function ConversationDetails({
     plan.physicianUserId === session.user.id;
   const canEdit = isPlanPhysician && canEditPlan(details.status);
   const canArchive = isPlanPhysician && canArchivePlan(details.status);
+  // Assigning activities needs the CURRENT physician (a former one can still
+  // view the history).
+  const canAssign =
+    canEdit && (await isCurrentPhysicianOf(plan.patientUserId, session.user.id));
 
   const nameOf = (id: string) => {
     const u = people.find((p) => p.id === id);
@@ -216,6 +221,30 @@ export async function ConversationDetails({
                   </div>
                 </dl>
               </section>
+
+              {isPlanPhysician && (
+                <section aria-labelledby="activities-heading">
+                  <h2 id="activities-heading" className="text-sm font-semibold">
+                    Activities
+                  </h2>
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    {canAssign && (
+                    <Link
+                      href={`/physician/plans/${plan.id}/activities/new`}
+                      className="inline-flex min-h-[44px] items-center rounded-lg bg-brand-600 px-5 py-2 text-base font-semibold text-white transition duration-fast hover:bg-brand-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2"
+                    >
+                      Assign activity
+                    </Link>
+                    )}
+                    <Link
+                      href={`/physician/plans/${plan.id}/activities`}
+                      className="inline-flex min-h-[44px] items-center rounded-lg border border-brand-200 bg-card px-5 py-2 text-base font-semibold text-brand-800 transition duration-fast hover:bg-brand-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2"
+                    >
+                      View activities
+                    </Link>
+                  </div>
+                </section>
+              )}
 
               <section aria-labelledby="progress-heading">
                 <h2 id="progress-heading" className="text-sm font-semibold">

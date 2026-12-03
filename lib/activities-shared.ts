@@ -306,8 +306,75 @@ export function generateDates(start: string, everyDays: number, count: number): 
   if (!isValidDay(start)) return null;
   if (!Number.isInteger(everyDays) || everyDays < 1 || everyDays > 30) return null;
   if (!Number.isInteger(count) || count < 1 || count > MAX_DATES_PER_ASSIGNMENT) return null;
-  const [y, m, d] = start.split("-").map(Number);
-  return Array.from({ length: count }, (_, i) =>
-    new Date(Date.UTC(y, m - 1, d + i * everyDays)).toISOString().slice(0, 10)
-  );
+  return Array.from({ length: count }, (_, i) => addDays(start, i * everyDays));
+}
+
+// ── Patient timeline ────────────────────────────────────────────────
+
+export const DEFAULT_TIMELINE_DAYS_BACK = 14;
+export const DEFAULT_TIMELINE_DAYS_AHEAD = 30;
+export const MAX_TIMELINE_WINDOW_DAYS = 400;
+
+// Move a "YYYY-MM-DD" day by n days (negative = back). Input must be valid.
+export function addDays(day: string, n: number): string {
+  const [y, m, d] = day.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10);
+}
+
+const dayNumber = (day: string) => {
+  const [y, m, d] = day.split("-").map(Number);
+  return Date.UTC(y, m - 1, d) / 86_400_000;
+};
+
+// Query for the patient timeline: the patient's timezone (browser-supplied,
+// default UTC) decides what "today" is, and an optional from/to window
+// (defaults: 14 days back, 30 ahead of today; at most 400 days wide).
+export function parseTimelineQuery(
+  q: { tz?: string | null; from?: string | null; to?: string | null },
+  now: Date
+): Result<{ today: string; from: string; to: string }> {
+  const tz = q.tz || "UTC";
+  let today: string;
+  try {
+    today = localDay(now, tz);
+  } catch {
+    return { ok: false, error: "Invalid timezone." };
+  }
+
+  const from = q.from || addDays(today, -DEFAULT_TIMELINE_DAYS_BACK);
+  const to = q.to || addDays(today, DEFAULT_TIMELINE_DAYS_AHEAD);
+  if (!isValidDay(from) || !isValidDay(to)) {
+    return { ok: false, error: "Invalid date range." };
+  }
+  if (from > to) return { ok: false, error: "Invalid date range." };
+  if (dayNumber(to) - dayNumber(from) > MAX_TIMELINE_WINDOW_DAYS) {
+    return { ok: false, error: "That date range is too wide." };
+  }
+  return { ok: true, value: { today, from, to } };
+}
+
+// Days ascending; within a day, by name (case-insensitive). Returns new arrays.
+export function groupActivitiesByDay<T extends { dueDate: string; name: string }>(
+  items: T[]
+): { day: string; items: T[] }[] {
+  const byDay = new Map<string, T[]>();
+  for (const item of items) {
+    const list = byDay.get(item.dueDate);
+    if (list) list.push(item);
+    else byDay.set(item.dueDate, [item]);
+  }
+  return [...byDay.keys()].sort().map((day) => ({
+    day,
+    items: byDay
+      .get(day)!
+      .slice()
+      .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" })),
+  }));
+}
+
+export function relativeDayLabel(day: string, today: string): "Today" | "Tomorrow" | "Yesterday" | null {
+  if (day === today) return "Today";
+  if (day === addDays(today, 1)) return "Tomorrow";
+  if (day === addDays(today, -1)) return "Yesterday";
+  return null;
 }

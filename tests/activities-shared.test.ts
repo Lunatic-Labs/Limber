@@ -8,7 +8,11 @@ import {
   MAX_ROWS_PER_ASSIGNMENT,
   NAME_MAX_LENGTH,
   activityTimelineState,
+  addDays,
   canPatientCompleteActivity,
+  groupActivitiesByDay,
+  parseTimelineQuery,
+  relativeDayLabel,
   earliestLocalDay,
   generateDates,
   filterExercises,
@@ -351,4 +355,77 @@ test("earliestLocalDay: the earliest calendar day that exists anywhere right now
   assert.equal(earliestLocalDay(new Date("2026-12-03T10:00:00Z")), "2026-12-02");
   assert.equal(earliestLocalDay(new Date("2026-12-03T12:00:00Z")), "2026-12-03");
   assert.equal(earliestLocalDay(new Date("2027-01-01T05:00:00Z")), "2026-12-31");
+});
+
+// ── Timeline window / grouping ──────────────────────────────────────
+
+test("addDays: moves a calendar day forward/back across boundaries", () => {
+  assert.equal(addDays("2026-12-03", 1), "2026-12-04");
+  assert.equal(addDays("2026-12-31", 1), "2027-01-01");
+  assert.equal(addDays("2027-01-01", -1), "2026-12-31");
+  assert.equal(addDays("2028-02-28", 1), "2028-02-29");
+  assert.equal(addDays("2026-12-03", 0), "2026-12-03");
+});
+
+const NOW = new Date("2026-12-04T03:30:00Z"); // Dec 3 evening in Chicago, Dec 4 in UTC
+
+test("timeline query: today comes from the patient's timezone; default window is 14 days back, 30 ahead", () => {
+  const r = parseTimelineQuery({ tz: "America/Chicago" }, NOW);
+  assert.ok(r.ok);
+  assert.equal(r.value.today, "2026-12-03");
+  assert.equal(r.value.from, "2026-11-19");
+  assert.equal(r.value.to, "2027-01-02");
+  const utc = parseTimelineQuery({ tz: "UTC" }, NOW);
+  assert.ok(utc.ok);
+  assert.equal(utc.value.today, "2026-12-04");
+});
+
+test("timeline query: missing timezone falls back to UTC; empty strings count as missing", () => {
+  for (const tz of [undefined, null, ""]) {
+    const r = parseTimelineQuery({ tz }, NOW);
+    assert.ok(r.ok);
+    assert.equal(r.value.today, "2026-12-04");
+  }
+});
+
+test("timeline query: invalid timezone, dates, reversed or oversized windows are rejected", () => {
+  assert.equal(parseTimelineQuery({ tz: "Mars/Olympus" }, NOW).ok, false);
+  assert.equal(parseTimelineQuery({ tz: "UTC", from: "nope" }, NOW).ok, false);
+  assert.equal(parseTimelineQuery({ tz: "UTC", to: "2026-02-30" }, NOW).ok, false);
+  assert.equal(parseTimelineQuery({ tz: "UTC", from: "2026-12-10", to: "2026-12-01" }, NOW).ok, false);
+  assert.equal(parseTimelineQuery({ tz: "UTC", from: "2020-01-01", to: "2026-12-01" }, NOW).ok, false);
+});
+
+test("timeline query: explicit from/to are used as given; one-sided uses the default for the other", () => {
+  const both = parseTimelineQuery({ tz: "UTC", from: "2026-11-01", to: "2026-11-30" }, NOW);
+  assert.ok(both.ok);
+  assert.equal(both.value.from, "2026-11-01");
+  assert.equal(both.value.to, "2026-11-30");
+  const fromOnly = parseTimelineQuery({ tz: "UTC", from: "2026-10-01" }, NOW);
+  assert.ok(fromOnly.ok);
+  assert.equal(fromOnly.value.to, "2027-01-03");
+});
+
+test("groupActivitiesByDay: ascending days, items by name within a day, input untouched", () => {
+  const items = [
+    { id: 1, dueDate: "2026-12-05", name: "B" },
+    { id: 2, dueDate: "2026-12-03", name: "Z" },
+    { id: 3, dueDate: "2026-12-05", name: "a" },
+    { id: 4, dueDate: "2026-12-03", name: "M" },
+  ];
+  const copy = JSON.parse(JSON.stringify(items));
+  const groups = groupActivitiesByDay(items);
+  assert.deepEqual(groups.map((g) => g.day), ["2026-12-03", "2026-12-05"]);
+  assert.deepEqual(groups[0].items.map((i) => i.id), [4, 2]);
+  assert.deepEqual(groups[1].items.map((i) => i.id), [3, 1]);
+  assert.deepEqual(items, copy);
+  assert.deepEqual(groupActivitiesByDay([]), []);
+});
+
+test("relativeDayLabel: Today/Tomorrow/Yesterday, otherwise null", () => {
+  assert.equal(relativeDayLabel("2026-12-03", "2026-12-03"), "Today");
+  assert.equal(relativeDayLabel("2026-12-04", "2026-12-03"), "Tomorrow");
+  assert.equal(relativeDayLabel("2026-12-02", "2026-12-03"), "Yesterday");
+  assert.equal(relativeDayLabel("2026-12-10", "2026-12-03"), null);
+  assert.equal(relativeDayLabel("2027-01-01", "2026-12-31"), "Tomorrow");
 });

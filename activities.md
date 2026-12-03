@@ -50,6 +50,10 @@ A physician assigns activities (usually PT exercises) to a patient on a specific
 
 The patient is derived from the POC. Not stored on the activity.
 
+## Status
+- [x] Part 1 — schema, validation, tests (`db/schema.ts`, `lib/activities-shared.ts`, `tests/activities-shared.test.ts`). **Run `npm run db:push`** to create `exercise` and `activity`.
+- [ ] Parts 2–7 not started.
+
 ## Parts (each is its own review)
 
 ### Part 1 — Schema, validation, tests

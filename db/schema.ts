@@ -7,6 +7,8 @@ import {
   integer,
   bigint,
   boolean,
+  date,
+  index,
   primaryKey,
 } from "drizzle-orm/pg-core";
 import { relations } from "drizzle-orm";
@@ -37,6 +39,11 @@ export const appointmentStatusEnum = pgEnum("appointment_status", [
   "scheduled",
   "reschedule_requested",
   "canceled",
+  "completed",
+]);
+
+export const activityStatusEnum = pgEnum("activity_status", [
+  "assigned",
   "completed",
 ]);
 
@@ -354,5 +361,79 @@ export const appointmentsRelations = relations(appointments, ({ one }) => ({
   planOfCare: one(plansOfCare, {
     fields: [appointments.planOfCareId],
     references: [plansOfCare.id],
+  }),
+}));
+
+// ============================================================
+// Activities (see activities.md)
+// ============================================================
+
+// Exercise: an entry in one physician's private library. `category`
+// (body region) is validated in the app layer (lib/activities-shared.ts),
+// not an enum, so the list can change without a migration.
+export const exercises = pgTable("exercise", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  physicianUserId: uuid("physician_user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  details: text("details"),
+  category: text("category"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});
+
+// Activity: one exercise assigned to a patient on one date, on a
+// specific Plan of Care. `name`/`details` are COPIES made at assignment
+// time (editable afterwards), so editing the library never rewrites what
+// a patient was told. `exercise_id` is only for traceability.
+// `due_date` is a calendar day (no time) in the patient's local day.
+// "Due today / upcoming / missed" is computed, never stored.
+export const activities = pgTable(
+  "activity",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    planOfCareId: uuid("plan_of_care_id")
+      .notNull()
+      .references(() => plansOfCare.id, { onDelete: "cascade" }),
+    exerciseId: uuid("exercise_id").references(() => exercises.id, {
+      onDelete: "set null",
+    }),
+    name: text("name").notNull(),
+    details: text("details"),
+    dueDate: date("due_date", { mode: "string" }).notNull(),
+    assignedByUserId: uuid("assigned_by_user_id")
+      .notNull()
+      .references(() => users.id),
+    status: activityStatusEnum("status").notNull().default("assigned"),
+    completedAt: timestamp("completed_at"),
+    // Written by the patient on completion (Part 6, nice to have).
+    discomfortLevel: integer("discomfort_level"), // 0-10, app-validated
+    patientNote: text("patient_note"),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+    updatedAt: timestamp("updated_at").defaultNow().notNull(),
+  },
+  (t) => [index("activity_plan_due_idx").on(t.planOfCareId, t.dueDate)]
+);
+
+export const exercisesRelations = relations(exercises, ({ one }) => ({
+  physician: one(users, {
+    fields: [exercises.physicianUserId],
+    references: [users.id],
+  }),
+}));
+
+export const activitiesRelations = relations(activities, ({ one }) => ({
+  planOfCare: one(plansOfCare, {
+    fields: [activities.planOfCareId],
+    references: [plansOfCare.id],
+  }),
+  exercise: one(exercises, {
+    fields: [activities.exerciseId],
+    references: [exercises.id],
+  }),
+  assignedBy: one(users, {
+    fields: [activities.assignedByUserId],
+    references: [users.id],
   }),
 }));

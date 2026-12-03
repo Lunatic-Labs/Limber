@@ -1,0 +1,259 @@
+// Pure rules for Activities (no DB access, unit tested): input validation
+// for the exercise library, assigning and editing activities, the
+// timeline state of an activity, and who may edit/complete it.
+// See activities.md for the spec.
+//
+// Dates are plain "YYYY-MM-DD" strings (a calendar day, no time). "Today"
+// is always passed in as the patient's local day (see `localDay`).
+
+import type { PlanStatus } from "./plans-shared";
+
+export const NAME_MAX_LENGTH = 120;
+export const DETAILS_MAX_LENGTH = 2000;
+export const MAX_ACTIVITIES_PER_ASSIGNMENT = 10;
+export const MAX_DATES_PER_ASSIGNMENT = 31;
+export const MAX_ROWS_PER_ASSIGNMENT = 100;
+
+export const EXERCISE_CATEGORIES = [
+  "Neck",
+  "Shoulder & scapula",
+  "Elbow, wrist & hand",
+  "Core & spine",
+  "Hip & pelvis",
+  "Knee & thigh",
+  "Ankle & foot",
+  "Balance, gait & functional",
+  "Stretching & mobility",
+  "Neuro, vestibular & breathing",
+] as const;
+
+export type ExerciseCategory = (typeof EXERCISE_CATEGORIES)[number];
+export type ActivityStatus = "assigned" | "completed";
+export type ActivityTimelineState =
+  | "due-today"
+  | "upcoming"
+  | "missed"
+  | "completed"
+  | "archived";
+
+type Result<T> = { ok: true; value: T } | { ok: false; error: string };
+
+const UUID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const DAY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+// True only for a real calendar day in "YYYY-MM-DD" form.
+export function isValidDay(value: unknown): value is string {
+  if (typeof value !== "string") return false;
+  const m = DAY_RE.exec(value);
+  if (!m) return false;
+  const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  const date = new Date(Date.UTC(y, mo - 1, d));
+  return (
+    date.getUTCFullYear() === y &&
+    date.getUTCMonth() === mo - 1 &&
+    date.getUTCDate() === d
+  );
+}
+
+// The calendar day ("YYYY-MM-DD") of an instant in a given IANA timezone.
+// Throws RangeError for an unknown timezone.
+export function localDay(now: Date, timeZone: string): string {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(now);
+  const get = (t: string) => parts.find((p) => p.type === t)?.value ?? "";
+  return `${get("year")}-${get("month")}-${get("day")}`;
+}
+
+function isObject(raw: unknown): raw is Record<string, unknown> {
+  return typeof raw === "object" && raw !== null && !Array.isArray(raw);
+}
+
+function requiredName(value: unknown): Result<string> {
+  if (typeof value !== "string" || value.trim().length === 0) {
+    return { ok: false, error: "Enter a name." };
+  }
+  if (value.trim().length > NAME_MAX_LENGTH) {
+    return { ok: false, error: `The name is too long (max ${NAME_MAX_LENGTH} characters).` };
+  }
+  return { ok: true, value: value.trim() };
+}
+
+function optionalDetails(value: unknown): Result<string | null> {
+  if (value === undefined || value === null) return { ok: true, value: null };
+  if (typeof value !== "string") return { ok: false, error: "Invalid details." };
+  if (value.trim().length > DETAILS_MAX_LENGTH) {
+    return {
+      ok: false,
+      error: `The details are too long (max ${DETAILS_MAX_LENGTH} characters).`,
+    };
+  }
+  return { ok: true, value: value.trim() || null };
+}
+
+// ── Exercise library ────────────────────────────────────────────────
+
+export type ExerciseInput = {
+  name: string;
+  details: string | null;
+  category: ExerciseCategory | null;
+};
+
+export function validateExerciseInput(raw: unknown): Result<ExerciseInput> {
+  if (!isObject(raw)) return { ok: false, error: "Invalid request." };
+
+  const name = requiredName(raw.name);
+  if (!name.ok) return name;
+  const details = optionalDetails(raw.details);
+  if (!details.ok) return details;
+
+  let category: ExerciseCategory | null = null;
+  const c = raw.category;
+  if (c !== undefined && c !== null && c !== "") {
+    if (typeof c !== "string" || !(EXERCISE_CATEGORIES as readonly string[]).includes(c)) {
+      return { ok: false, error: "Choose a valid category." };
+    }
+    category = c as ExerciseCategory;
+  }
+
+  return { ok: true, value: { name: name.value, details: details.value, category } };
+}
+
+// ── Assigning ───────────────────────────────────────────────────────
+
+// One row to insert: an activity on one date. Name/details are copies
+// (the physician may have edited them after picking from the library).
+export type AssignmentRow = {
+  exerciseId: string | null;
+  name: string;
+  details: string | null;
+  dueDate: string;
+};
+
+export type Assignment = {
+  dates: string[]; // de-duplicated, ascending
+  rows: AssignmentRow[]; // activities x dates
+};
+
+export function validateAssignment(raw: unknown, today: string): Result<Assignment> {
+  if (!isObject(raw)) return { ok: false, error: "Invalid request." };
+
+  const { activities, dates } = raw;
+  if (!Array.isArray(activities) || activities.length === 0) {
+    return { ok: false, error: "Choose at least one activity." };
+  }
+  if (activities.length > MAX_ACTIVITIES_PER_ASSIGNMENT) {
+    return {
+      ok: false,
+      error: `Assign at most ${MAX_ACTIVITIES_PER_ASSIGNMENT} activities at a time.`,
+    };
+  }
+  if (!Array.isArray(dates) || dates.length === 0) {
+    return { ok: false, error: "Choose at least one date." };
+  }
+
+  const parsedDates = new Set<string>();
+  for (const d of dates) {
+    if (!isValidDay(d)) return { ok: false, error: "Enter valid dates." };
+    if (d < today) return { ok: false, error: "Dates can't be in the past." };
+    parsedDates.add(d);
+  }
+  const sortedDates = [...parsedDates].sort();
+  if (sortedDates.length > MAX_DATES_PER_ASSIGNMENT) {
+    return {
+      ok: false,
+      error: `Choose at most ${MAX_DATES_PER_ASSIGNMENT} dates at a time.`,
+    };
+  }
+
+  const items: { exerciseId: string | null; name: string; details: string | null }[] = [];
+  for (const a of activities) {
+    if (!isObject(a)) return { ok: false, error: "Invalid activity." };
+    const name = requiredName(a.name);
+    if (!name.ok) return name;
+    const details = optionalDetails(a.details);
+    if (!details.ok) return details;
+    let exerciseId: string | null = null;
+    if (a.exerciseId !== undefined && a.exerciseId !== null) {
+      if (typeof a.exerciseId !== "string" || !UUID_RE.test(a.exerciseId)) {
+        return { ok: false, error: "Invalid exercise." };
+      }
+      exerciseId = a.exerciseId;
+    }
+    items.push({ exerciseId, name: name.value, details: details.value });
+  }
+
+  if (items.length * sortedDates.length > MAX_ROWS_PER_ASSIGNMENT) {
+    return {
+      ok: false,
+      error: `That would create more than ${MAX_ROWS_PER_ASSIGNMENT} activities at once. Choose fewer activities or dates.`,
+    };
+  }
+
+  const rows = sortedDates.flatMap((dueDate) =>
+    items.map((item) => ({ ...item, dueDate }))
+  );
+  return { ok: true, value: { dates: sortedDates, rows } };
+}
+
+// ── Editing ─────────────────────────────────────────────────────────
+
+export type ActivityUpdate = {
+  name: string;
+  details: string | null;
+  dueDate?: string; // omitted = leave unchanged
+};
+
+export function validateActivityUpdate(raw: unknown, today: string): Result<ActivityUpdate> {
+  if (!isObject(raw)) return { ok: false, error: "Invalid request." };
+
+  const name = requiredName(raw.name);
+  if (!name.ok) return name;
+  const details = optionalDetails(raw.details);
+  if (!details.ok) return details;
+
+  let dueDate: string | undefined;
+  if (raw.dueDate !== undefined && raw.dueDate !== null && raw.dueDate !== "") {
+    if (!isValidDay(raw.dueDate)) return { ok: false, error: "Enter a valid due date." };
+    if (raw.dueDate < today) return { ok: false, error: "The due date can't be in the past." };
+    dueDate = raw.dueDate;
+  }
+
+  return { ok: true, value: { name: name.value, details: details.value, dueDate } };
+}
+
+// ── Timeline state & permissions ────────────────────────────────────
+
+// Archived plans win (greyed out, view only); then completed; otherwise
+// computed from the due date. Not stored in the DB.
+export function activityTimelineState(
+  dueDate: string,
+  status: ActivityStatus,
+  planStatus: PlanStatus,
+  today: string
+): ActivityTimelineState {
+  if (planStatus === "archived") return "archived";
+  if (status === "completed") return "completed";
+  if (dueDate === today) return "due-today";
+  return dueDate > today ? "upcoming" : "missed";
+}
+
+// Patients may complete/undo anything on a non-archived plan, including
+// missed (past-due) activities.
+export function canPatientCompleteActivity(planStatus: PlanStatus): boolean {
+  return planStatus !== "archived";
+}
+
+// Physicians may edit/delete only today-or-later activities on a
+// non-archived plan; past-dated ones are history.
+export function canPhysicianEditActivity(
+  dueDate: string,
+  planStatus: PlanStatus,
+  today: string
+): boolean {
+  return planStatus !== "archived" && dueDate >= today;
+}

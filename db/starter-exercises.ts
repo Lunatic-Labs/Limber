@@ -3,20 +3,7 @@
 // `details` is plain-language "how to"; sets/reps/hold/frequency are left to the
 // physician to fill in per assignment. Trim, reword, or remove freely.
 
-export const EXERCISE_CATEGORIES = [
-  "Neck",
-  "Shoulder & scapula",
-  "Elbow, wrist & hand",
-  "Core & spine",
-  "Hip & pelvis",
-  "Knee & thigh",
-  "Ankle & foot",
-  "Balance, gait & functional",
-  "Stretching & mobility",
-  "Neuro, vestibular & breathing",
-] as const;
-
-export type ExerciseCategory = (typeof EXERCISE_CATEGORIES)[number];
+import type { ExerciseCategory } from "../lib/activities-shared";
 
 export type StarterExercise = {
   name: string;

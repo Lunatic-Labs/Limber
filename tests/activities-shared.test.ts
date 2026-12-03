@@ -1,0 +1,280 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import {
+  DETAILS_MAX_LENGTH,
+  EXERCISE_CATEGORIES,
+  MAX_DATES_PER_ASSIGNMENT,
+  MAX_ACTIVITIES_PER_ASSIGNMENT,
+  MAX_ROWS_PER_ASSIGNMENT,
+  NAME_MAX_LENGTH,
+  activityTimelineState,
+  canPatientCompleteActivity,
+  canPhysicianEditActivity,
+  localDay,
+  validateActivityUpdate,
+  validateAssignment,
+  validateExerciseInput,
+} from "../lib/activities-shared";
+
+const TODAY = "2026-12-03";
+const EX_ID = "0b7c3f3e-2d6a-4a53-9d0a-6a1f3d7f2c11";
+
+// ── Exercise library input ──────────────────────────────────────────
+
+test("exercise: accepts a minimal exercise and trims", () => {
+  const r = validateExerciseInput({ name: "  Heel slides ", details: "  Slide your heel. " });
+  assert.ok(r.ok);
+  assert.equal(r.value.name, "Heel slides");
+  assert.equal(r.value.details, "Slide your heel.");
+  assert.equal(r.value.category, null);
+});
+
+test("exercise: name is required", () => {
+  for (const name of ["", "   ", 5, null, undefined]) {
+    assert.equal(validateExerciseInput({ name }).ok, false, String(name));
+  }
+});
+
+test("exercise: name and details length limits", () => {
+  assert.ok(validateExerciseInput({ name: "a".repeat(NAME_MAX_LENGTH) }).ok);
+  assert.equal(validateExerciseInput({ name: "a".repeat(NAME_MAX_LENGTH + 1) }).ok, false);
+  assert.ok(validateExerciseInput({ name: "x", details: "a".repeat(DETAILS_MAX_LENGTH) }).ok);
+  assert.equal(
+    validateExerciseInput({ name: "x", details: "a".repeat(DETAILS_MAX_LENGTH + 1) }).ok,
+    false
+  );
+});
+
+test("exercise: empty/missing details become null; non-string details rejected", () => {
+  for (const details of [undefined, null, "", "   "]) {
+    const r = validateExerciseInput({ name: "x", details });
+    assert.ok(r.ok);
+    assert.equal(r.value.details, null);
+  }
+  assert.equal(validateExerciseInput({ name: "x", details: 5 }).ok, false);
+});
+
+test("exercise: category must be one of the known categories when given", () => {
+  for (const category of EXERCISE_CATEGORIES) {
+    const r = validateExerciseInput({ name: "x", category });
+    assert.ok(r.ok);
+    assert.equal(r.value.category, category);
+  }
+  for (const category of [undefined, null, ""]) {
+    const r = validateExerciseInput({ name: "x", category });
+    assert.ok(r.ok);
+    assert.equal(r.value.category, null);
+  }
+  assert.equal(validateExerciseInput({ name: "x", category: "Elbows" }).ok, false);
+  assert.equal(validateExerciseInput({ name: "x", category: 3 }).ok, false);
+});
+
+test("exercise: non-object bodies are rejected", () => {
+  for (const raw of [null, undefined, "x", 5, []]) {
+    assert.equal(validateExerciseInput(raw).ok, false);
+  }
+});
+
+// ── Assign flow input ───────────────────────────────────────────────
+
+const assign = (over: Record<string, unknown> = {}) => ({
+  activities: [{ exerciseId: EX_ID, name: "Heel slides", details: "3 x 10" }],
+  dates: ["2026-12-04"],
+  ...over,
+});
+
+test("assignment: accepts valid input and produces exercises x dates rows", () => {
+  const r = validateAssignment(
+    assign({
+      activities: [
+        { exerciseId: EX_ID, name: "Heel slides", details: "3 x 10" },
+        { name: "One-off stretch" },
+      ],
+      dates: ["2026-12-06", "2026-12-04", "2026-12-05"],
+    }),
+    TODAY
+  );
+  assert.ok(r.ok);
+  assert.equal(r.value.rows.length, 6);
+  // one-off has no exercise id and null details
+  const oneOff = r.value.rows.find((x) => x.name === "One-off stretch");
+  assert.ok(oneOff);
+  assert.equal(oneOff.exerciseId, null);
+  assert.equal(oneOff.details, null);
+});
+
+test("assignment: dates are de-duplicated and sorted", () => {
+  const r = validateAssignment(assign({ dates: ["2026-12-05", "2026-12-04", "2026-12-05"] }), TODAY);
+  assert.ok(r.ok);
+  assert.deepEqual(r.value.dates, ["2026-12-04", "2026-12-05"]);
+  assert.equal(r.value.rows.length, 2);
+});
+
+test("assignment: today is allowed, past dates are rejected", () => {
+  assert.ok(validateAssignment(assign({ dates: [TODAY] }), TODAY).ok);
+  assert.equal(validateAssignment(assign({ dates: ["2026-12-02"] }), TODAY).ok, false);
+  assert.equal(validateAssignment(assign({ dates: ["2026-12-04", "2025-01-01"] }), TODAY).ok, false);
+});
+
+test("assignment: malformed or impossible dates are rejected", () => {
+  for (const d of ["12/04/2026", "2026-13-01", "2026-02-30", "2026-1-5", "", 5, null]) {
+    assert.equal(validateAssignment(assign({ dates: [d] }), TODAY).ok, false, String(d));
+  }
+});
+
+test("assignment: needs at least one activity and one date", () => {
+  assert.equal(validateAssignment(assign({ activities: [] }), TODAY).ok, false);
+  assert.equal(validateAssignment(assign({ dates: [] }), TODAY).ok, false);
+  assert.equal(validateAssignment(assign({ activities: undefined }), TODAY).ok, false);
+  assert.equal(validateAssignment(assign({ dates: "2026-12-04" }), TODAY).ok, false);
+});
+
+test("assignment: each activity needs a valid name/details, and a valid exerciseId if given", () => {
+  assert.equal(validateAssignment(assign({ activities: [{ name: "" }] }), TODAY).ok, false);
+  assert.equal(
+    validateAssignment(assign({ activities: [{ name: "a".repeat(NAME_MAX_LENGTH + 1) }] }), TODAY).ok,
+    false
+  );
+  assert.equal(
+    validateAssignment(
+      assign({ activities: [{ name: "x", details: "a".repeat(DETAILS_MAX_LENGTH + 1) }] }),
+      TODAY
+    ).ok,
+    false
+  );
+  assert.equal(
+    validateAssignment(assign({ activities: [{ name: "x", exerciseId: "not-a-uuid" }] }), TODAY).ok,
+    false
+  );
+  assert.equal(validateAssignment(assign({ activities: ["x"] }), TODAY).ok, false);
+});
+
+test("assignment: size limits (activities, dates, total rows)", () => {
+  const acts = (n: number) => Array.from({ length: n }, (_, i) => ({ name: `Ex ${i}` }));
+  const dates = (n: number) =>
+    Array.from({ length: n }, (_, i) => {
+      const d = new Date(Date.UTC(2027, 0, 1 + i));
+      return d.toISOString().slice(0, 10);
+    });
+
+  assert.ok(
+    validateAssignment({ activities: acts(MAX_ACTIVITIES_PER_ASSIGNMENT), dates: dates(1) }, TODAY).ok
+  );
+  assert.equal(
+    validateAssignment({ activities: acts(MAX_ACTIVITIES_PER_ASSIGNMENT + 1), dates: dates(1) }, TODAY).ok,
+    false
+  );
+  assert.ok(validateAssignment({ activities: acts(1), dates: dates(MAX_DATES_PER_ASSIGNMENT) }, TODAY).ok);
+  assert.equal(
+    validateAssignment({ activities: acts(1), dates: dates(MAX_DATES_PER_ASSIGNMENT + 1) }, TODAY).ok,
+    false
+  );
+  // 10 x 31 = 310 > the 100 row cap
+  assert.equal(MAX_ROWS_PER_ASSIGNMENT, 100);
+  assert.equal(
+    validateAssignment(
+      { activities: acts(MAX_ACTIVITIES_PER_ASSIGNMENT), dates: dates(MAX_DATES_PER_ASSIGNMENT) },
+      TODAY
+    ).ok,
+    false
+  );
+  assert.ok(validateAssignment({ activities: acts(10), dates: dates(10) }, TODAY).ok);
+});
+
+test("assignment: non-object bodies are rejected", () => {
+  for (const raw of [null, undefined, "x", 5, []]) {
+    assert.equal(validateAssignment(raw, TODAY).ok, false);
+  }
+});
+
+// ── Editing an existing activity ────────────────────────────────────
+
+test("update: accepts name, details and a future/today due date", () => {
+  const r = validateActivityUpdate(
+    { name: " Heel slides ", details: "  4 x 10 ", dueDate: "2026-12-08" },
+    TODAY
+  );
+  assert.ok(r.ok);
+  assert.equal(r.value.name, "Heel slides");
+  assert.equal(r.value.details, "4 x 10");
+  assert.equal(r.value.dueDate, "2026-12-08");
+  assert.ok(validateActivityUpdate({ name: "x", dueDate: TODAY }, TODAY).ok);
+});
+
+test("update: due date can't move into the past; omitted means unchanged", () => {
+  assert.equal(validateActivityUpdate({ name: "x", dueDate: "2026-12-02" }, TODAY).ok, false);
+  const r = validateActivityUpdate({ name: "x" }, TODAY);
+  assert.ok(r.ok);
+  assert.equal(r.value.dueDate, undefined);
+});
+
+test("update: rejects bad name, details, date", () => {
+  assert.equal(validateActivityUpdate({ name: "" }, TODAY).ok, false);
+  assert.equal(validateActivityUpdate({ name: "x", details: 5 }, TODAY).ok, false);
+  assert.equal(validateActivityUpdate({ name: "x", dueDate: "nope" }, TODAY).ok, false);
+  assert.equal(validateActivityUpdate(null, TODAY).ok, false);
+});
+
+// ── localDay (patient's calendar day) ───────────────────────────────
+
+test("localDay: the same instant is a different day in different timezones", () => {
+  const instant = new Date("2026-12-04T03:30:00Z");
+  assert.equal(localDay(instant, "UTC"), "2026-12-04");
+  assert.equal(localDay(instant, "America/Chicago"), "2026-12-03");
+  assert.equal(localDay(instant, "Asia/Tokyo"), "2026-12-04");
+});
+
+test("localDay: just before/after local midnight", () => {
+  // Chicago is UTC-6 in December
+  assert.equal(localDay(new Date("2026-12-04T05:59:59Z"), "America/Chicago"), "2026-12-03");
+  assert.equal(localDay(new Date("2026-12-04T06:00:00Z"), "America/Chicago"), "2026-12-04");
+});
+
+test("localDay: invalid timezone throws a clear error", () => {
+  assert.throws(() => localDay(new Date(), "Mars/Olympus"));
+});
+
+// ── Timeline state ──────────────────────────────────────────────────
+
+test("state: due today / upcoming / missed for assigned activities", () => {
+  assert.equal(activityTimelineState("2026-12-03", "assigned", "active", TODAY), "due-today");
+  assert.equal(activityTimelineState("2026-12-04", "assigned", "active", TODAY), "upcoming");
+  assert.equal(activityTimelineState("2027-06-01", "assigned", "active", TODAY), "upcoming");
+  assert.equal(activityTimelineState("2026-12-02", "assigned", "active", TODAY), "missed");
+  assert.equal(activityTimelineState("2020-01-01", "assigned", "active", TODAY), "missed");
+});
+
+test("state: completed wins over date, for past, today and future", () => {
+  for (const due of ["2026-12-02", "2026-12-03", "2026-12-04"]) {
+    assert.equal(activityTimelineState(due, "completed", "active", TODAY), "completed", due);
+  }
+});
+
+test("state: archived plan wins over everything (greyed, view only)", () => {
+  for (const due of ["2026-12-02", "2026-12-03", "2026-12-04"]) {
+    for (const status of ["assigned", "completed"] as const) {
+      assert.equal(activityTimelineState(due, status, "archived", TODAY), "archived");
+    }
+  }
+});
+
+test("state: a 'completed' plan (not archived) behaves like an active one", () => {
+  assert.equal(activityTimelineState("2026-12-02", "assigned", "completed", TODAY), "missed");
+  assert.equal(activityTimelineState("2026-12-03", "assigned", "completed", TODAY), "due-today");
+});
+
+// ── Permissions ─────────────────────────────────────────────────────
+
+test("patient can complete/undo unless the plan is archived (missed is allowed)", () => {
+  assert.equal(canPatientCompleteActivity("active"), true);
+  assert.equal(canPatientCompleteActivity("completed"), true);
+  assert.equal(canPatientCompleteActivity("archived"), false);
+});
+
+test("physician can edit only today-or-later activities on non-archived plans", () => {
+  assert.equal(canPhysicianEditActivity("2026-12-03", "active", TODAY), true);
+  assert.equal(canPhysicianEditActivity("2026-12-10", "active", TODAY), true);
+  assert.equal(canPhysicianEditActivity("2026-12-02", "active", TODAY), false);
+  assert.equal(canPhysicianEditActivity("2026-12-10", "archived", TODAY), false);
+  assert.equal(canPhysicianEditActivity("2026-12-02", "archived", TODAY), false);
+});

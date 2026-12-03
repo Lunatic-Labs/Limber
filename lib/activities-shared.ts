@@ -257,3 +257,35 @@ export function canPhysicianEditActivity(
 ): boolean {
   return planStatus !== "archived" && dueDate >= today;
 }
+
+// ── Library filtering (used by the physician's library page) ────────
+
+export const ALL_CATEGORIES = "all";
+export const UNCATEGORIZED = "uncategorized";
+
+// Filter by category ("all"/empty = any, "uncategorized" = none set) and
+// a text query (name or details, case-insensitive), sorted by name.
+// Returns a new array; the input is not modified.
+export function filterExercises<
+  T extends { name: string; details: string | null; category: string | null },
+>(
+  exercises: T[],
+  filter: { category?: string | null; query?: string | null }
+): T[] {
+  const category = filter.category;
+  const query = (filter.query ?? "").trim().toLowerCase();
+  return exercises
+    .filter((e) => {
+      if (category && category !== ALL_CATEGORIES) {
+        if (category === UNCATEGORIZED ? e.category !== null : e.category !== category) {
+          return false;
+        }
+      }
+      if (query) {
+        const hay = `${e.name}\n${e.details ?? ""}`.toLowerCase();
+        if (!hay.includes(query)) return false;
+      }
+      return true;
+    })
+    .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
+}

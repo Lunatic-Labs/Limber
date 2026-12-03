@@ -19,6 +19,7 @@ export function navForRole(role: string): NavItem[] {
     return [
       { label: "Patients", href: "/physician" },
       { label: "Manage Activities", href: "/physician/activities" },
+      { label: "Exercise Library", href: "/physician/exercises" },
       settings,
     ];
   }

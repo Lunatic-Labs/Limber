@@ -10,6 +10,7 @@ import { and, eq } from "drizzle-orm";
 import { db } from "./index";
 import {
   administratorProfiles,
+  exercises,
   messages,
   patientProfiles,
   physicianProfiles,
@@ -17,6 +18,7 @@ import {
   users,
 } from "./schema";
 import { hashPassword } from "../lib/password";
+import { missingStarterExercises } from "../lib/starter-exercises";
 
 const TEST_PHYSICIAN = {
   username: "physician1",
@@ -64,6 +66,22 @@ async function seed() {
     .insert(physicianProfiles)
     .values({ userId: physicianUser.id })
     .onConflictDoNothing();
+
+  // Starter exercise library for the test physician (adds only missing ones).
+  const existingExercises = await db
+    .select({ name: exercises.name })
+    .from(exercises)
+    .where(eq(exercises.physicianUserId, physicianUser.id));
+  const starterRows = missingStarterExercises(existingExercises.map((e) => e.name)).map((e) => ({
+    physicianUserId: physicianUser.id,
+    name: e.name,
+    details: e.details,
+    category: e.category,
+  }));
+  if (starterRows.length > 0) {
+    await db.insert(exercises).values(starterRows);
+    console.log(`Added ${starterRows.length} starter exercises to the test physician's library.`);
+  }
 
   let patientUser = await findUser(TEST_PATIENT.username);
   if (!patientUser) {

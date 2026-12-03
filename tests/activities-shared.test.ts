@@ -9,6 +9,7 @@ import {
   NAME_MAX_LENGTH,
   activityTimelineState,
   canPatientCompleteActivity,
+  filterExercises,
   canPhysicianEditActivity,
   localDay,
   validateActivityUpdate,
@@ -277,4 +278,43 @@ test("physician can edit only today-or-later activities on non-archived plans", 
   assert.equal(canPhysicianEditActivity("2026-12-02", "active", TODAY), false);
   assert.equal(canPhysicianEditActivity("2026-12-10", "archived", TODAY), false);
   assert.equal(canPhysicianEditActivity("2026-12-02", "archived", TODAY), false);
+});
+
+// ── Library filtering ───────────────────────────────────────────────
+
+const LIB = [
+  { id: "1", name: "Heel slides", details: "Slide your heel toward you.", category: "Knee & thigh" },
+  { id: "2", name: "Chin tucks", details: "Draw your chin back.", category: "Neck" },
+  { id: "3", name: "bridge", details: "Lift your hips. Works the glutes.", category: "Core & spine" },
+  { id: "4", name: "Ankle pumps", details: null, category: null },
+];
+
+test("filter: no filters returns everything sorted by name (case-insensitive)", () => {
+  assert.deepEqual(filterExercises(LIB, {}).map((e) => e.id), ["4", "3", "2", "1"]);
+});
+
+test("filter: by category; null/empty/'all' means no category filter", () => {
+  assert.deepEqual(filterExercises(LIB, { category: "Neck" }).map((e) => e.id), ["2"]);
+  for (const category of [null, "", "all", undefined]) {
+    assert.equal(filterExercises(LIB, { category }).length, 4);
+  }
+  assert.deepEqual(filterExercises(LIB, { category: "Hip & pelvis" }), []);
+});
+
+test("filter: 'uncategorized' finds exercises with no category", () => {
+  assert.deepEqual(filterExercises(LIB, { category: "uncategorized" }).map((e) => e.id), ["4"]);
+});
+
+test("filter: text query matches name or details, case-insensitive, trimmed", () => {
+  assert.deepEqual(filterExercises(LIB, { query: "  HEEL " }).map((e) => e.id), ["1"]);
+  assert.deepEqual(filterExercises(LIB, { query: "glutes" }).map((e) => e.id), ["3"]);
+  assert.deepEqual(filterExercises(LIB, { query: "zzz" }), []);
+  assert.equal(filterExercises(LIB, { query: "   " }).length, 4);
+});
+
+test("filter: category and query combine, and the input is not mutated", () => {
+  const copy = JSON.parse(JSON.stringify(LIB));
+  assert.deepEqual(filterExercises(LIB, { category: "Neck", query: "heel" }), []);
+  assert.deepEqual(filterExercises(LIB, { category: "Knee & thigh", query: "heel" }).map((e) => e.id), ["1"]);
+  assert.deepEqual(LIB, copy);
 });

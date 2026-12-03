@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { buttonClass } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/page-header";
+import { BADGE_CLASS, STATE_LABEL, browserZone, formatDay } from "./activity-ui";
 import {
   activityTimelineState,
   addDays,
@@ -27,16 +28,6 @@ type TimelineActivity = {
   planStatus: PlanStatus;
 };
 
-const browserZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
-
-const STATE_LABEL: Record<ActivityTimelineState, string> = {
-  "due-today": "Due today",
-  upcoming: "Upcoming",
-  missed: "Missed",
-  completed: "Completed",
-  archived: "Archived",
-};
-
 const STATE_CLASS: Record<ActivityTimelineState, string> = {
   "due-today": "border-brand-500 bg-card ring-1 ring-brand-200",
   upcoming: "border-brand-100 bg-card",
@@ -45,28 +36,9 @@ const STATE_CLASS: Record<ActivityTimelineState, string> = {
   archived: "border-slate-200 bg-slate-100 text-slate-500",
 };
 
-const BADGE_CLASS: Record<ActivityTimelineState, string> = {
-  "due-today": "bg-brand-600 text-white",
-  upcoming: "bg-brand-50 text-brand-800",
-  missed: "bg-amber-200 text-amber-900",
-  completed: "bg-emerald-100 text-emerald-900",
-  archived: "bg-slate-200 text-slate-600",
-};
-
 // Each plan of care gets a dot color (the plan title is always shown too,
 // so color is never the only cue).
 const DOTS = ["bg-sky-500", "bg-emerald-500", "bg-amber-500", "bg-violet-500", "bg-rose-500"];
-
-function formatDay(day: string) {
-  const [y, m, d] = day.split("-").map(Number);
-  return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString(undefined, {
-    weekday: "long",
-    month: "long",
-    day: "numeric",
-    year: "numeric",
-    timeZone: "UTC",
-  });
-}
 
 export function ActivityTimeline() {
   const [today, setToday] = useState<string | null>(null);

@@ -333,13 +333,9 @@ export function parseTimelineQuery(
   q: { tz?: string | null; from?: string | null; to?: string | null },
   now: Date
 ): Result<{ today: string; from: string; to: string }> {
-  const tz = q.tz || "UTC";
-  let today: string;
-  try {
-    today = localDay(now, tz);
-  } catch {
-    return { ok: false, error: "Invalid timezone." };
-  }
+  const t = resolveToday(q.tz, now);
+  if (!t.ok) return t;
+  const today = t.value;
 
   const from = q.from || addDays(today, -DEFAULT_TIMELINE_DAYS_BACK);
   const to = q.to || addDays(today, DEFAULT_TIMELINE_DAYS_AHEAD);
@@ -377,4 +373,13 @@ export function relativeDayLabel(day: string, today: string): "Today" | "Tomorro
   if (day === addDays(today, 1)) return "Tomorrow";
   if (day === addDays(today, -1)) return "Yesterday";
   return null;
+}
+
+// "Today" in a browser-supplied IANA timezone (default UTC).
+export function resolveToday(tz: string | null | undefined, now: Date): Result<string> {
+  try {
+    return { ok: true, value: localDay(now, tz || "UTC") };
+  } catch {
+    return { ok: false, error: "Invalid timezone." };
+  }
 }

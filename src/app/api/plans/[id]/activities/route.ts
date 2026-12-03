@@ -1,10 +1,11 @@
 import { NextResponse } from "next/server";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray } from "drizzle-orm";
 import { auth } from "@/auth";
 import { db } from "@/db";
-import { activities, exercises } from "@/db/schema";
+import { activities, exercises, plansOfCare } from "@/db/schema";
 import { getPlanForUser } from "@/lib/chat";
-import { earliestLocalDay, validateAssignment } from "@/lib/activities-shared";
+import { earliestLocalDay, resolveToday, validateAssignment } from "@/lib/activities-shared";
+import { timelineColumns } from "@/lib/activities";
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -81,4 +82,46 @@ export async function POST(req: Request, { params }: Ctx) {
     .returning({ id: activities.id, name: activities.name, dueDate: activities.dueDate });
 
   return NextResponse.json({ created }, { status: 201 });
+}
+
+// GET /api/plans/:id/activities?tz=<IANA zone>
+// The plan's physician sees every activity on the plan (status included).
+// `today` is the physician's own calendar day (from their browser), which
+// decides what is "missed" and what can still be edited.
+export async function GET(req: Request, { params }: Ctx) {
+  const session = await auth();
+  if (!session?.user) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+  const { id } = await params;
+  const plan = await getPlanForUser(id, session.user.id);
+  if (!plan) {
+    return NextResponse.json({ error: "Not found" }, { status: 404 });
+  }
+  if (session.user.role !== "physician" || plan.physicianUserId !== session.user.id) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
+
+  const today = resolveToday(new URL(req.url).searchParams.get("tz"), new Date());
+  if (!today.ok) {
+    return NextResponse.json({ error: today.error }, { status: 400 });
+  }
+
+  const rows = await db
+    .select(timelineColumns)
+    .from(activities)
+    .innerJoin(plansOfCare, eq(activities.planOfCareId, plansOfCare.id))
+    .where(eq(activities.planOfCareId, plan.id))
+    .orderBy(asc(activities.dueDate), asc(activities.name))
+    .limit(500);
+
+  return NextResponse.json({
+    today: today.value,
+    planStatus: plan.status,
+    truncated: rows.length === 500,
+    activities: rows.map((r) => ({
+      ...r,
+      completedAt: r.completedAt ? r.completedAt.toISOString() : null,
+    })),
+  });
 }

@@ -29,3 +29,16 @@ export async function getActivityForPatient(activityId: string, patientUserId: s
     .limit(1);
   return row ?? null;
 }
+
+// One activity, only if it is on a plan where `physicianUserId` is the
+// plan's physician. Anyone else's id (or a malformed one) -> null -> 404.
+export async function getActivityForPhysician(activityId: string, physicianUserId: string) {
+  if (!isUuid(activityId)) return null;
+  const [row] = await db
+    .select(timelineColumns)
+    .from(activities)
+    .innerJoin(plansOfCare, eq(activities.planOfCareId, plansOfCare.id))
+    .where(and(eq(activities.id, activityId), eq(plansOfCare.physicianUserId, physicianUserId)))
+    .limit(1);
+  return row ?? null;
+}

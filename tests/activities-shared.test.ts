@@ -12,6 +12,7 @@ import {
   canPatientCompleteActivity,
   groupActivitiesByDay,
   parseTimelineQuery,
+  resolveToday,
   relativeDayLabel,
   earliestLocalDay,
   generateDates,
@@ -428,4 +429,22 @@ test("relativeDayLabel: Today/Tomorrow/Yesterday, otherwise null", () => {
   assert.equal(relativeDayLabel("2026-12-02", "2026-12-03"), "Yesterday");
   assert.equal(relativeDayLabel("2026-12-10", "2026-12-03"), null);
   assert.equal(relativeDayLabel("2027-01-01", "2026-12-31"), "Tomorrow");
+});
+
+// ── resolveToday (physician edit/delete rules use the browser's day) ─
+
+test("resolveToday: the day in the given timezone; missing/empty falls back to UTC", () => {
+  const now = new Date("2026-12-04T03:30:00Z");
+  const chi = resolveToday("America/Chicago", now);
+  assert.ok(chi.ok);
+  assert.equal(chi.value, "2026-12-03");
+  for (const tz of [undefined, null, ""]) {
+    const r = resolveToday(tz, now);
+    assert.ok(r.ok);
+    assert.equal(r.value, "2026-12-04");
+  }
+});
+
+test("resolveToday: invalid timezone is an error", () => {
+  assert.equal(resolveToday("Mars/Olympus", new Date()).ok, false);
 });

@@ -385,8 +385,8 @@ export function ActivityTimeline() {
             </p>
 
             {canPatientCompleteActivity(selected.planStatus) ? (
-              <fieldset className="space-y-3 rounded-lg bg-brand-50 p-3">
-                <legend className="px-1 text-sm font-semibold">
+              <fieldset className="flow-root space-y-3 rounded-lg bg-brand-50 p-3">
+                <legend className="float-left mb-2 w-full text-sm font-semibold">
                   How did it feel? <span className="font-normal text-ink-muted">(optional)</span>
                 </legend>
                 <div className="space-y-1">

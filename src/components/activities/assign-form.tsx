@@ -320,8 +320,8 @@ export function AssignForm({
           </button>
         </div>
 
-        <fieldset className="space-y-2 rounded-lg bg-brand-50 p-3">
-          <legend className="px-1 text-sm font-semibold">Repeat shortcut</legend>
+        <fieldset className="flow-root space-y-2 rounded-lg bg-brand-50 p-3">
+          <legend className="float-left mb-2 w-full text-sm font-semibold">Repeat shortcut</legend>
           <div className="flex flex-wrap items-end gap-3">
             <div className="space-y-1">
               <label htmlFor="series-start" className="text-sm">

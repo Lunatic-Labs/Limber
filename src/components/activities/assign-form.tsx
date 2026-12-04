@@ -320,8 +320,10 @@ export function AssignForm({
           </button>
         </div>
 
-        <fieldset className="flow-root space-y-2 rounded-lg bg-brand-50 p-3">
-          <legend className="float-left mb-2 w-full text-sm font-semibold">Repeat shortcut</legend>
+        <div role="group" aria-labelledby="assign-repeat" className="space-y-2 rounded-lg bg-brand-50 p-3">
+          <p id="assign-repeat" className="text-sm font-semibold">
+            Repeat shortcut
+          </p>
           <div className="flex flex-wrap items-end gap-3">
             <div className="space-y-1">
               <label htmlFor="series-start" className="text-sm">
@@ -368,7 +370,7 @@ export function AssignForm({
               Add these dates
             </button>
           </div>
-        </fieldset>
+        </div>
 
         {dates.length > 0 && (
           <ul className="flex flex-wrap gap-2" aria-label="Selected dates">

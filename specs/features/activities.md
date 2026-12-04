@@ -1,6 +1,6 @@
 # Activities — Feature Spec
 
-Standalone spec for the "Physician assigns activities to patients" feature. Kept separate from the main docs while those are being revised. Spec first, then tests, then code, one part at a time to keep reviews small.
+Standalone spec for the "Physician assigns activities to patients" feature. Spec first, then tests, then code, one part at a time to keep reviews small.
 
 ## Summary
 A physician assigns activities (usually PT exercises) to a patient on a specific Plan of Care (POC). The patient sees them on a "My Activities" page as a visual timeline across all of their POCs, can start anything due today, and marks it complete. The physician can see what was completed.

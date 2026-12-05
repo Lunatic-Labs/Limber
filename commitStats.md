@@ -1,8 +1,8 @@
 # Commit Stats
 
 **Repository:** Limber  
-**Updated:** Friday, December 4, 2026 at 6:44 AM CST  
-**As of commit:** `8d9d9b0` on `main`
+**Updated:** Saturday, December 5, 2026 at 6:01 AM CST  
+**As of commit:** `e2d8685` on `main`
 
 Contributions by each student. Instructor-provided base code is excluded,
 and work done by AI coding agents (such as Copilot's coding agent) is credited
@@ -10,17 +10,30 @@ to the student who requested it.
 
 ## Students
 
-| Student | Email | Commits | Spec lines | Code lines | Lines added (all history) |
-|---|---|--:|--:|--:|--:|
-| Renè Marius | 158001899+renemarius@users.noreply.github.com | 42 | 0 | 8,420 (62.3%) | 8,995 (60.4%) |
-| kjharalson | kjharalson@mail.lipscomb.edu | 29 | 0 | 5,106 (37.7%) | 5,886 (39.6%) |
-| **Total** | | **71** | **0** | **13,526** | **14,881** |
-
-_Pull request stats unavailable: GitHub lookup failed (Get "https://api.github.com/repos/Lunatic-Labs/Limber/pulls/9/reviews?per_page=100": read tcp 192.168.1.157:53440->140.82.114.5:443: read: connection reset by peer)._
+| Student | Email | Commits | Spec lines | Code lines | Lines added (all history) | PRs opened | PRs merged | PRs reviewed |
+|---|---|--:|--:|--:|--:|--:|--:|--:|
+| Renè Marius | 158001899+renemarius@users.noreply.github.com | 43 | 161 (34.6%) | 8,212 (62.3%) | 9,000 (58.2%) | 6 | 6 | 0 |
+| kjharalson | kjharalson@mail.lipscomb.edu | 30 | 304 (65.4%) | 4,977 (37.7%) | 6,473 (41.8%) | 5 | 5 | 0 |
+| **Total** | | **73** | **465** | **13,189** | **15,473** | **11** | **11** | **0** |
 
 ## Features
 
-_No feature specs in `specs/features/` yet._
+Each feature's owner (from its spec's header) compared with who wrote its spec and its code (the files listed in the spec's `paths`).
+
+| # | Feature | Owner | Status | Spec by owner | Code lines | Code by owner | Other contributors | Check |
+|---|---|---|---|--:|--:|--:|---|---|
+|  | [_TEMPLATE](specs/features/_TEMPLATE.md) | - | - | - | 0 | - | - | no owner in spec header; no paths in spec header |
+|  | [accessibility](specs/features/accessibility.md) | - | - | - | 0 | - | - | no owner in spec header; no paths in spec header |
+|  | [activities](specs/features/activities.md) | - | - | - | 0 | - | - | no owner in spec header; no paths in spec header |
+|  | [admin](specs/features/admin.md) | - | - | - | 0 | - | - | no owner in spec header; no paths in spec header |
+|  | [auth](specs/features/auth.md) | - | - | - | 0 | - | - | no owner in spec header; no paths in spec header |
+|  | [calendar](specs/features/calendar.md) | - | - | - | 0 | - | - | no owner in spec header; no paths in spec header |
+|  | [chat](specs/features/chat.md) | - | - | - | 0 | - | - | no owner in spec header; no paths in spec header |
+|  | [conversation-details](specs/features/conversation-details.md) | - | - | - | 0 | - | - | no owner in spec header; no paths in spec header |
+|  | [onboarding](specs/features/onboarding.md) | - | - | - | 0 | - | - | no owner in spec header; no paths in spec header |
+|  | [plans-of-care](specs/features/plans-of-care.md) | - | - | - | 0 | - | - | no owner in spec header; no paths in spec header |
+|  | [role-gated-ui](specs/features/role-gated-ui.md) | - | - | - | 0 | - | - | no owner in spec header; no paths in spec header |
+|  | [ui-design](specs/features/ui-design.md) | - | - | - | 0 | - | - | no owner in spec header; no paths in spec header |
 
 ## How to read this
 

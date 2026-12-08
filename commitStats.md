@@ -1,8 +1,8 @@
 # Commit Stats
 
 **Repository:** Limber  
-**Updated:** Monday, December 7, 2026 at 6:23 AM CST  
-**As of commit:** `472bded` on `main`
+**Updated:** Tuesday, December 8, 2026 at 6:41 AM CST  
+**As of commit:** `7747b4e` on `main`
 
 Contributions by each student. Instructor-provided base code is excluded,
 and work done by AI coding agents (such as Copilot's coding agent) is credited
@@ -10,13 +10,11 @@ to the student who requested it.
 
 ## Students
 
-| Student | Email | Commits | Spec lines | Code lines | Lines added (all history) |
-|---|---|--:|--:|--:|--:|
-| Renè Marius | 158001899+renemarius@users.noreply.github.com | 43 | 161 (34.6%) | 8,212 (62.3%) | 9,000 (58.2%) |
-| kjharalson | kjharalson@mail.lipscomb.edu | 30 | 304 (65.4%) | 4,977 (37.7%) | 6,473 (41.8%) |
-| **Total** | | **73** | **465** | **13,189** | **15,473** |
-
-_Pull request stats unavailable: GitHub lookup failed (Get "https://api.github.com/repos/Lunatic-Labs/Limber/pulls?state=all&per_page=100": read tcp 192.168.1.157:55207->140.82.114.5:443: read: operation timed out)._
+| Student | Email | Commits | Spec lines | Code lines | Lines added (all history) | PRs opened | PRs merged | PRs reviewed |
+|---|---|--:|--:|--:|--:|--:|--:|--:|
+| Renè Marius | 158001899+renemarius@users.noreply.github.com | 43 | 161 (34.6%) | 8,212 (62.3%) | 9,000 (58.2%) | 6 | 6 | 0 |
+| kjharalson | kjharalson@mail.lipscomb.edu | 30 | 304 (65.4%) | 4,977 (37.7%) | 6,473 (41.8%) | 5 | 5 | 0 |
+| **Total** | | **73** | **465** | **13,189** | **15,473** | **11** | **11** | **0** |
 
 ## Features
 
